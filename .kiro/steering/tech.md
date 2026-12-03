@@ -19,6 +19,7 @@ inclusion: always
 - `npm test` builds, compiles the tests, and runs `node --test "dist/test/**/*.test.js"`.
 
 ## Conventions
+- Never write or edit source files through PowerShell or other shell strings (here-strings, `Set-Content`, `[IO.File]::WriteAllText`, `echo >`). The shell expands `${...}`, `$var`, backticks and escapes such as `` `r `` and `` `t ``, which silently corrupts template literals and comments. Always use the file-write or file-edit tool. Shell commands are for running builds, tests and read-only inspection.
 
 - Relative imports must end in `.js` (for example `../server/data-file.js`), including in tests and client code, because the compiled output runs as native ES modules in Node and in the browser.
 - Client code never uses `innerHTML` with server data. Use `textContent` or `createElement`.

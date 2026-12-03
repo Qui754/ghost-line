@@ -223,7 +223,7 @@ export function startApp(
   }
 
   /**
-   * Sends a claim or resolve for 	askId and reports whether it was accepted. The Task's controls
+   * Sends a claim or resolve for `taskId` and reports whether it was accepted. The Task's controls
    * are disabled while the request is in progress (Requirement 17.7). A rejection, such as
    * `already claimed by <Owner>`, goes to the ERROR region (Requirements 13.7, 13.8).
    */

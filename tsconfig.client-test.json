@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Compiles the browser client a second time, to dist/client, so Node tests can import it
+  // as "../client/x.js" the same way they import "../server/x.js". The browser build is
+  // still tsconfig.client.json (output in dist/public). Shared code comes from tsconfig.json.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "composite": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo-client-test"
+  },
+  "include": ["src/client/**/*.ts"],
+  "references": [{ "path": "./tsconfig.json" }]
+}

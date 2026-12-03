@@ -189,25 +189,25 @@ export function taskRow(view: TaskView): TaskRow {
 /** Plain-text form of a claim line: #8 HH:MM:SS Ana: CLAIM #3. */
 export function formatClaimLine(update: ClaimUpdate): string {
   const line = claimLine(update);
-  return [line.seq, line.time, `:`, line.label, line.target].join(' ');
+  return [line.seq, line.time, `${line.handle}:`, line.label, line.target].join(' ');
 }
 
 /** Plain-text form of a resolve line: #9 HH:MM:SS Ana: RESOLVE #3 <note>. */
 export function formatResolveLine(update: ResolveUpdate): string {
   const line = resolveLine(update);
-  return [line.seq, line.time, `:`, line.label, line.target, line.note].join(' ');
+  return [line.seq, line.time, `${line.handle}:`, line.label, line.target, line.note].join(' ');
 }
 
 /** Plain-text form of a task row: #3 open Ben: <text> | owner: Ana | note: <note>. */
 export function formatTaskRow(view: TaskView): string {
   const row = taskRow(view);
-  const parts = [row.id, row.state, `:`, row.text];
-  if (row.owner !== null) parts.push(`owner: `);
-  if (row.note !== null) parts.push(`note: `);
+  const parts = [row.id, row.state, `${row.author}:`, row.text];
+  if (row.owner !== null) parts.push(`owner: ${row.owner}`);
+  if (row.note !== null) parts.push(`note: ${row.note}`);
   return parts.join(' ');
 }
 
-/** Appends <span class=className>content</span> and a separating space to ow. */
+/** Appends `<span class=className>content</span>` and a separating space to `row`. */
 function appendSpan(doc: ElementFactory, row: HTMLElement, className: string, content: string, tooltip?: string): void {
   const span = doc.createElement('span');
   span.className = className;
@@ -217,13 +217,13 @@ function appendSpan(doc: ElementFactory, row: HTMLElement, className: string, co
   row.appendChild(textSeparator(doc));
 }
 
-/** Build a DOM element for a claim line. 	extContent only, so Handles render as literal text. */
+/** Build a DOM element for a claim line. `textContent` only, so Handles render as literal text. */
 export function renderClaimLine(doc: ElementFactory, update: ClaimUpdate): HTMLElement {
   const line = claimLine(update);
   const row = doc.createElement('div');
   appendSpan(doc, row, 'seq', line.seq);
   appendSpan(doc, row, 'at', line.time, line.iso);
-  appendSpan(doc, row, 'handle', `:`);
+  appendSpan(doc, row, 'handle', `${line.handle}:`);
   appendSpan(doc, row, 'action', line.label);
   const target = doc.createElement('span');
   target.className = 'target';
@@ -232,13 +232,13 @@ export function renderClaimLine(doc: ElementFactory, update: ClaimUpdate): HTMLE
   return row;
 }
 
-/** Build a DOM element for a resolve line, with the Closing_Note. 	extContent only. */
+/** Build a DOM element for a resolve line, with the Closing_Note. `textContent` only. */
 export function renderResolveLine(doc: ElementFactory, update: ResolveUpdate): HTMLElement {
   const line = resolveLine(update);
   const row = doc.createElement('div');
   appendSpan(doc, row, 'seq', line.seq);
   appendSpan(doc, row, 'at', line.time, line.iso);
-  appendSpan(doc, row, 'handle', `:`);
+  appendSpan(doc, row, 'handle', `${line.handle}:`);
   appendSpan(doc, row, 'action', line.label);
   appendSpan(doc, row, 'target', line.target);
   const note = doc.createElement('span');
@@ -250,7 +250,7 @@ export function renderResolveLine(doc: ElementFactory, update: ResolveUpdate): H
 
 /**
  * Build a DOM element for a task-list row: Task_Id, text, posting Handle, Task_State, and the
- * Owner and Closing_Note when present. Controls are added by the caller. 	extContent only.
+ * Owner and Closing_Note when present. Controls are added by the caller. `textContent` only.
  */
 export function renderTaskRow(doc: ElementFactory, view: TaskView): HTMLElement {
   const row = taskRow(view);
@@ -258,7 +258,7 @@ export function renderTaskRow(doc: ElementFactory, view: TaskView): HTMLElement 
   el.className = 'task-row';
   appendSpan(doc, el, 'seq', row.id);
   appendSpan(doc, el, 'task-state', row.state);
-  appendSpan(doc, el, 'handle', `:`);
+  appendSpan(doc, el, 'handle', `${row.author}:`);
   const text = doc.createElement('span');
   text.className = 'text';
   text.textContent = row.text;
@@ -267,14 +267,14 @@ export function renderTaskRow(doc: ElementFactory, view: TaskView): HTMLElement 
     el.appendChild(textSeparator(doc));
     const owner = doc.createElement('span');
     owner.className = 'owner';
-    owner.textContent = `owner: `;
+    owner.textContent = `owner: ${row.owner}`;
     el.appendChild(owner);
   }
   if (row.note !== null) {
     el.appendChild(textSeparator(doc));
     const note = doc.createElement('span');
     note.className = 'note';
-    note.textContent = `note: `;
+    note.textContent = `note: ${row.note}`;
     el.appendChild(note);
   }
   return el;
