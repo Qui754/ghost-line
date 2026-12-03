@@ -10,6 +10,7 @@
   <header>
     <h1>Ghost Line</h1>
     <p>Connection: <span id="connection" role="status" aria-live="polite" data-state="connecting">connecting</span></p>
+    <p id="trust-notice" class="notice">Notice: this board runs on a trusted network. It has no login and does not verify names. Anyone who enters a Handle is treated as that Handle.</p>
   </header>
 
   <main>
@@ -32,7 +33,15 @@
       </p>
     </form>
 
-    <div id="error" role="alert" aria-live="assertive"></div>
+    <div id="error-region" hidden>
+      <p><strong class="error-label">ERROR</strong> <span id="error" role="alert" aria-live="assertive"></span></p>
+      <button id="error-dismiss" type="button">DISMISS</button>
+    </div>
+    <section aria-label="Tasks">
+      <h2>Tasks</h2>
+      <p id="tasks-empty">No tasks yet.</p>
+      <div id="tasks"></div>
+    </section>
 
     <section aria-label="Timeline">
       <h2>Timeline</h2>

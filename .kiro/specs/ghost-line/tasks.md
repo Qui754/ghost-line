@@ -347,7 +347,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Verify: `npm run build` succeeds and existing tests still pass
     - _Requirements: 15.1, 15.2_
 
-- [ ] 17. [Milestone 2] Claim a Task
+- [x] 17. [Milestone 2] Claim a Task
   - [x] 17.1 Add claim handling to `AppendQueue`
     - In `src/server/append-queue.ts`, handle `{kind:'claim', author, target}` inside the same critical section, re-deriving the Task from the current store
     - Accept only when the target is an open Task
@@ -356,19 +356,19 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Verify: `npm run build` succeeds
     - _Requirements: 12.1, 12.2, 12.4, 12.5, 12.6, 12.7, 12.8, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 16.1, 16.2_
 
-  - [-] 17.2 Write property test for Claim Decision Correctness and Single Ownership
+  - [x] 17.2 Write property test for Claim Decision Correctness and Single Ownership
     - File: `test/claim.property.test.ts`; at least 100 runs; in-memory writer
     - **Property 14: Claim Decision Correctness and Single Ownership**
     - Generate posts with and without the Task flag, and claims from several Handles including case and whitespace variants, in concurrent interleavings
     - Check: a claim is accepted if and only if the target is an open Task; concurrent claims on one Task accept exactly the lowest `seq` and reject the rest with a message naming the Owner; each Task has at most one accepted claim; the Owner equals the Handle of that claim
     - **Validates: Requirements 12.1, 12.2, 12.4, 12.5, 12.6, 13.1, 13.2, 13.3, 13.4, 13.5, 19.1, 19.2, 19.3, 19.4, 19.5**
 
-  - [ ] 17.3 Add `POST /api/claims`
+  - [x] 17.3 Add `POST /api/claims`
     - In `src/server/router.ts`, add the route using the same body reader and error shape as posts
     - Verify: `npm run build` succeeds
     - _Requirements: 12.1, 12.3, 16.3_
 
-- [ ] 18. [Milestone 2] Resolve a Task
+- [x] 18. [Milestone 2] Resolve a Task
   - [x] 18.1 Implement `validateClosingNote`
     - In `src/shared/validation.ts`, trim and require 1 to 280 code points; the error names the 280-character limit
     - Verify: `npm run build` succeeds
@@ -379,7 +379,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 11: Field Length and Content Validation**
     - **Validates: Requirements 12.7, 14.4**
 
-  - [ ] 18.3 Add resolve handling to `AppendQueue`
+  - [x] 18.3 Add resolve handling to `AppendQueue`
     - In `src/server/append-queue.ts`, handle `{kind:'resolve', author, target, note}` in the same critical section
     - Accept only when the target is a claimed Task, the submitter's `handleKey` equals the Owner's `handleKey`, and the Closing_Note is valid
     - Reject with messages for: invalid Closing_Note, wrong owner naming the Owner, not claimed, already resolved, unknown Task_Id or not a Task
@@ -392,7 +392,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 15: Resolve Decision Correctness**
     - **Validates: Requirements 14.1, 14.2, 14.5, 14.6, 14.7, 14.8, 19.5**
 
-  - [ ] 18.5 Add `POST /api/resolves`
+  - [x] 18.5 Add `POST /api/resolves`
     - In `src/server/router.ts`, add the route using the same body reader and error shape as posts
     - Verify: `npm run build` succeeds
     - _Requirements: 14.1, 14.3, 16.3_
@@ -409,28 +409,28 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 9: Malformed Entry Rejection**
     - **Validates: Requirements 15.6, 20.4**
 
-- [ ] 20. [Milestone 2] Extend required property tests to claim and resolve
-  - [ ] 20.1 Extend the Serialization Round Trip property test
+- [x] 20. [Milestone 2] Extend required property tests to claim and resolve
+  - [x] 20.1 Extend the Serialization Round Trip property test
     - In `test/round-trip.property.test.ts`, generate whole valid sequences that include claims and resolves
     - **Property 10: Serialization Round Trip**
     - **Validates: Requirements 6.8, 6.9, 20.5**
 
-  - [ ] 20.2 Extend the Sequence Number Integrity property test
+  - [x] 20.2 Extend the Sequence Number Integrity property test
     - In `test/sequence.property.test.ts`, include accepted and rejected claims and resolves
     - **Property 1: Sequence Number Integrity**
     - **Validates: Requirements 16.1, 20.1**
 
-  - [ ] 20.3 Extend the Rejection Leaves State Unchanged property test
+  - [x] 20.3 Extend the Rejection Leaves State Unchanged property test
     - In `test/rejection.property.test.ts`, include rejected claims and resolves of every rejection reason and a simulated write failure
     - **Property 3: Rejection Leaves State Unchanged**
     - **Validates: Requirements 12.8, 13.6, 14.9, 19.6**
 
-  - [ ] 20.4 Extend the Restart Replay Determinism property test
+  - [x] 20.4 Extend the Restart Replay Determinism property test
     - In `test/restart.property.test.ts`, include claims and resolves and compare Task_State, Owner and Closing_Note of every Task before and after the restart
     - **Property 7: Restart Replay Determinism**
     - **Validates: Requirements 15.4, 19.7, 20.1**
 
-  - [ ] 20.5 Extend the Incomplete Tail Recovery property test
+  - [x] 20.5 Extend the Incomplete Tail Recovery property test
     - In `test/tail.property.test.ts`, include `claim` and `resolve` Entries and check the Task_State after startup equals the one derived from the preceding complete Entries
     - **Property 8: Incomplete Tail Recovery**
     - **Validates: Requirements 16.6, 20.3**
@@ -440,11 +440,11 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 4: Catch-Up Completeness and Ordering**
     - **Validates: Requirements 16.4, 20.2**
 
-- [ ] 21. Checkpoint - Server side of Milestone 2 complete
+- [x] 21. Checkpoint - Server side of Milestone 2 complete
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 22. [Milestone 2] Task board in the browser
-  - [ ] 22.1 Extend the renderer to claim, resolve and task rows
+- [x] 22. [Milestone 2] Task board in the browser
+  - [x] 22.1 Extend the renderer to claim, resolve and task rows
     - In `src/client/render.ts`, render Claim_Update and Resolve_Update lines (Sequence_Number, Handle, timestamp, target Task_Id, and the Closing_Note for a resolve) and a task-list row from a `TaskView` (Task_Id, text, posting Handle, Task_State, Owner when present, Closing_Note when present)
     - Show the current Task_State on a Task post line
     - Verify: `npm run build` succeeds
@@ -455,7 +455,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 17: Rendering Completeness**
     - **Validates: Requirements 1.9, 1.10, 3.3, 16.3, 16.5, 17.1**
 
-  - [ ] 22.3 Implement the pure task-control decision function
+  - [x] 22.3 Implement the pure task-control decision function
     - In `src/client/controls.ts`, implement `controlsFor(taskView, viewerHandle)` returning one of: CLAIM, RESOLVE with Closing_Note field, Owner text only, or none, using `handleKey` for the owner comparison and requiring a non-empty trimmed viewer Handle for CLAIM
     - Verify: `npm run build` succeeds
     - _Requirements: 11.3, 17.2, 17.3, 17.4, 17.5_
@@ -465,7 +465,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 18: Task Control Visibility**
     - **Validates: Requirements 11.3, 17.2, 17.3, 17.4, 17.5**
 
-  - [ ] 22.5 Build the task list from the displayed Timeline
+  - [x] 22.5 Build the task list from the displayed Timeline
     - In `src/client/app.ts` and `public/index.html`, add a task list container and recompute every `TaskView` with `deriveTaskView` whenever the displayed Timeline changes, then render rows and controls with `controlsFor`
     - Re-render when the Handle changes
     - Verify: `npm run build` succeeds
@@ -476,29 +476,29 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 5: Client/Server Task-View Consistency**
     - **Validates: Requirements 15.5**
 
-  - [ ] 22.7 Wire the CLAIM and RESOLVE actions
+  - [x] 22.7 Wire the CLAIM and RESOLVE actions
     - In `src/client/app.ts`, send `POST /api/claims` and `POST /api/resolves` with the current Handle (and the Closing_Note for a resolve)
     - Disable the control that started the request while it is in progress
     - Verify: `npm run build` succeeds
     - _Requirements: 12.1, 14.1, 17.7_
 
-  - [ ] 22.8 Show rejection messages in a labelled error region
+  - [x] 22.8 Show rejection messages in a labelled error region
     - In `src/client/app.ts` and `public/index.html`, display each rejection (for example `already claimed by <Owner>`) in a region labelled `ERROR` within 2 seconds, keep it visible until dismissed or another action is submitted
     - Verify: `npm run build` succeeds
     - _Requirements: 13.7, 13.8, 17.9_
 
-  - [ ] 22.9 Style the task board
+  - [x] 22.9 Style the task board
     - In `public/style.css`, style task rows, CLAIM and RESOLVE controls and the Closing_Note field with touch targets of at least 44 px by 44 px, an error region with at least 7:1 contrast, and no horizontal scroll at 320 px
     - Verify: `npm run build` copies the stylesheet
     - _Requirements: 17.8, 17.9, 17.10_
 
-  - [ ] 22.10 Add the trusted-network notice to the page
+  - [x] 22.10 Add the trusted-network notice to the page
     - In `public/index.html`, add a visible notice that the board runs on a trusted network, has no login and does not verify names
     - Verify: `npm run build` copies the page
     - _Requirements: 18.1, 18.2_
 
-- [ ] 23. [Milestone 2] Documentation and end-to-end tests
-  - [ ] 23.1 Add the trust model to the README
+- [x] 23. [Milestone 2] Documentation and end-to-end tests
+  - [x] 23.1 Add the trust model to the README
     - In `README.md`, state the Trusted_LAN assumption and no authentication, that any person who enters a Handle is treated as that Handle, that a public free-host deployment lets anyone post, claim and resolve under any Handle, and list authentication and per-person authorization as non-goals
     - _Requirements: 18.3, 18.4, 18.5_
 
@@ -507,7 +507,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Cover: two SSE clients see a claim and a resolve within 2 seconds, two simultaneous claims give one success and one `already claimed by <Owner>`, resolve by a non-Owner is rejected naming the Owner
     - _Requirements: 12.3, 13.3, 13.4, 14.3, 14.5_
 
-- [ ] 24. Final checkpoint - Ensure all tests pass
+- [x] 24. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

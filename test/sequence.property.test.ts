@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fc from "fast-check";
 import { AppendQueue } from "../server/append-queue.js";
-import type { PostAction } from "../server/append-queue.js";
+import type { PendingAction, PostAction } from "../server/append-queue.js";
 import type { EntryWriter } from "../server/data-file-io.js";
 import { TimelineStore } from "../server/timeline-store.js";
+import { deriveTaskView } from "../shared/tasks.js";
 import type { ActionResult, Update } from "../shared/types.js";
+import { actionFor, scriptArb } from "./support/actions.js";
 
 /** One generated submission plus what the queue is expected to do with it. */
 interface Submission {
@@ -238,4 +240,127 @@ test("Property 1: a supplied seq is ignored (fixed example)", async () => {
   assert.equal(second.update.seq, 2);
   assert.deepStrictEqual(written.map((update) => update.seq), [1, 2]);
   assert.equal(store.nextSeq, 3);
+});
+
+// Feature: ghost-line, Property 1: Sequence Number Integrity
+// **Validates: Requirements 16.1, 20.1**
+test("Property 1: concurrent posts, claims and resolves, accepted and rejected, get exactly seq 1..N from one series", async () => {
+  const seen = { claim: 0, resolve: 0, rejectedClaim: 0, rejectedResolve: 0 };
+  const mixedArb = fc.tuple(
+    scriptArb(10),
+    fc.array(
+      fc.record({ sequential: fc.boolean(), steps: scriptArb(8) }),
+      { minLength: 1, maxLength: 4 },
+    ),
+    fc.array(suppliedSeqArb, { minLength: 1, maxLength: 6 }),
+    scheduleArb,
+  );
+  await fc.assert(
+    fc.asyncProperty(mixedArb, async ([setup, submitters, supplied, schedule]) => {
+      let cursor = 0;
+      const nextDelay = (): number => schedule[cursor++ % schedule.length] ?? 0;
+      let suppliedCursor = 0;
+      /** A client-supplied seq must change nothing for claims and resolves either. */
+      const withSeq = (action: PendingAction): PendingAction =>
+        ({ ...action, seq: supplied[suppliedCursor++ % supplied.length] }) as PendingAction;
+
+      const written: Update[] = [];
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const writer: EntryWriter = {
+        async append(update) {
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          await yieldTurns(nextDelay());
+          written.push(update);
+          await yieldTurns(nextDelay());
+          inFlight -= 1;
+        },
+      };
+      const store = new TimelineStore();
+      const notified: Update[] = [];
+      const queue = new AppendQueue({
+        writer,
+        store,
+        now: () => new Date("2025-01-31T12:00:00.000Z"),
+        onAccepted: (update) => void notified.push(update),
+      });
+
+      // Setup phase: sequential, so Tasks exist for the concurrent phase to claim and resolve.
+      const results: { action: PendingAction; result: ActionResult<Update> }[] = [];
+      for (const step of setup) {
+        const action = withSeq(actionFor(step, store));
+        results.push({ action, result: await queue.enqueue(action) });
+      }
+
+      const batches = await Promise.all(
+        submitters.map(async ({ sequential, steps }) => {
+          await yieldTurns(nextDelay());
+          const done: { action: PendingAction; result: ActionResult<Update> }[] = [];
+          if (sequential) {
+            for (const step of steps) {
+              const action = withSeq(actionFor(step, store));
+              done.push({ action, result: await queue.enqueue(action) });
+              await yieldTurns(nextDelay());
+            }
+          } else {
+            // All actions are built and sent in one synchronous pass, so they interleave in the queue.
+            const actions = steps.map((step) => withSeq(actionFor(step, store)));
+            const settled = await Promise.all(actions.map((action) => queue.enqueue(action)));
+            done.push(...actions.map((action, index) => ({ action, result: settled[index]! })));
+          }
+          return done;
+        }),
+      );
+      results.push(...batches.flat());
+
+      const accepted: Update[] = [];
+      for (const { action, result } of results) {
+        if (!result.ok) {
+          assert.ok(result.error.length > 0, "a rejection carries a reason");
+          if (action.kind === "claim") seen.rejectedClaim += 1;
+          if (action.kind === "resolve") seen.rejectedResolve += 1;
+          continue;
+        }
+        assert.equal(result.update.kind, action.kind, "an accepted action keeps its kind");
+        if (result.update.kind === "claim") seen.claim += 1;
+        if (result.update.kind === "resolve") seen.resolve += 1;
+        accepted.push(result.update);
+      }
+
+      const total = accepted.length;
+      const expectedSeqs = Array.from({ length: total }, (_, index) => index + 1);
+      const seqsOf = (updates: readonly Update[]): number[] => updates.map((update) => update.seq);
+      assert.deepStrictEqual(seqsOf(accepted).sort((a, b) => a - b), expectedSeqs);
+
+      const timeline = store.current();
+      assert.deepStrictEqual(seqsOf(timeline), expectedSeqs);
+      assert.deepStrictEqual(seqsOf(written), expectedSeqs);
+      assert.deepStrictEqual(seqsOf(notified), expectedSeqs);
+      assert.deepStrictEqual(written, timeline);
+      assert.deepStrictEqual(notified, timeline);
+      const bySeq = new Map(accepted.map((update) => [update.seq, update]));
+      for (const update of timeline) {
+        assert.deepStrictEqual(update, bySeq.get(update.seq));
+      }
+      // Rejected claims and resolves consumed no seq, and every write was one accepted Update.
+      assert.equal(store.nextSeq, total + 1);
+      assert.equal(written.length, total);
+      assert.equal(maxInFlight, total === 0 ? 0 : 1);
+
+      // A claim or resolve always follows the Task it targets.
+      for (const update of timeline) {
+        if (update.kind !== "post") {
+          assert.ok(update.target < update.seq, `${update.kind} ${update.seq} targets ${update.target}`);
+        }
+      }
+      for (const update of timeline) {
+        if (update.kind === "post" && update.task) {
+          assert.deepStrictEqual(store.taskView(update.seq), deriveTaskView(timeline, update.seq));
+        }
+      }
+    }),
+    { numRuns: 120 },
+  );
+  assert.ok(Object.values(seen).every((count) => count > 0), `the generator must cover every outcome: ${JSON.stringify(seen)}`);
 });

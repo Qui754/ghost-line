@@ -1,5 +1,11 @@
-import type { ActionResult, ClaimUpdate, PostUpdate, Update } from '../shared/types.js';
-import { validateHandle, validateTaskFlag, validateText } from '../shared/validation.js';
+import type { ActionResult, ClaimUpdate, PostUpdate, ResolveUpdate, Update } from '../shared/types.js';
+import {
+  handleKey,
+  validateClosingNote,
+  validateHandle,
+  validateTaskFlag,
+  validateText,
+} from '../shared/validation.js';
 import type { EntryWriter } from './data-file-io.js';
 import type { TimelineStore } from './timeline-store.js';
 
@@ -28,8 +34,19 @@ export interface ClaimAction {
   target: unknown;
 }
 
-/** Actions the queue accepts. Resolve is added by a later task. */
-export type PendingAction = PostAction | ClaimAction;
+/**
+ * A resolve as received from a Browser_Client. Every field is untrusted. `target`
+ * is the Task_Id and `note` is the Closing_Note.
+ */
+export interface ResolveAction {
+  kind: 'resolve';
+  author: unknown;
+  target: unknown;
+  note: unknown;
+}
+
+/** Actions the queue accepts. */
+export type PendingAction = PostAction | ClaimAction | ResolveAction;
 
 /** Called once for each accepted Update, after the Timeline holds it (the SSE broadcast hook). */
 export type AcceptedListener = (update: Update) => void;
@@ -98,6 +115,8 @@ export class AppendQueue {
           return await this.runPost(action);
         case 'claim':
           return await this.runClaim(action);
+        case 'resolve':
+          return await this.runResolve(action);
       }
     } catch (error) {
       // Unexpected failure before the store changed (for example a bad clock).
@@ -179,6 +198,63 @@ export class AppendQueue {
       kind: 'claim',
       author: author.value,
       target,
+      at: this.now().toISOString(),
+    };
+
+    try {
+      await this.writer.append(update);
+    } catch (error) {
+      console.error('AppendQueue: Data_File write failed', error);
+      return { ok: false, error: WRITE_FAILURE_MESSAGE };
+    }
+
+    return this.commit(update);
+  }
+
+  /**
+   * Decides a resolve against the current Timeline, inside the critical section.
+   * The checks run in this order: Handle, Closing_Note, Task_Id, Task_State, Owner.
+   */
+  private async runResolve(action: ResolveAction): Promise<ActionResult<Update>> {
+    const author = validateHandle(action.author);
+    if (!author.ok) {
+      return { ok: false, error: author.error };
+    }
+    const note = validateClosingNote(action.note);
+    if (!note.ok) {
+      return { ok: false, error: note.error };
+    }
+
+    const target = action.target;
+    if (
+      typeof target !== 'number' ||
+      !Number.isSafeInteger(target) ||
+      target < 1 ||
+      target >= this.store.nextSeq
+    ) {
+      return { ok: false, error: unknownTaskMessage(target) };
+    }
+
+    const view = this.store.taskView(target);
+    if (view === undefined) {
+      return { ok: false, error: `Update ${target} is not a Task` };
+    }
+    if (view.state === 'resolved') {
+      return { ok: false, error: `Task ${target} is already resolved` };
+    }
+    if (view.state === 'open') {
+      return { ok: false, error: `Task ${target} is not claimed` };
+    }
+    if (handleKey(author.value) !== view.ownerKey) {
+      return { ok: false, error: `Task ${target} is owned by ${view.owner ?? ''}; only the Owner can resolve it` };
+    }
+
+    const update: ResolveUpdate = {
+      seq: this.store.nextSeq,
+      kind: 'resolve',
+      author: author.value,
+      target,
+      note: note.value,
       at: this.now().toISOString(),
     };
 

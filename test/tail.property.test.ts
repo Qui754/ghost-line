@@ -9,6 +9,8 @@ import type { Core } from "../server/core.js";
 import { StartupError } from "../server/data-file-io.js";
 import { parseDataFile, serializeEntry } from "../server/data-file.js";
 import type { PostUpdate, Update } from "../shared/types.js";
+import { deriveTaskView } from "../shared/tasks.js";
+import { runScript, scriptArb, taskSnapshot } from "./support/actions.js";
 
 // Pieces include 2, 3 and 4 byte UTF-8 characters, so a cut can fall inside a code point.
 const word = fc
@@ -209,6 +211,64 @@ test("a corrupted non-final Entry stops startup naming its line and leaves the f
         }
       },
     ),
+    { numRuns: 100 },
+  );
+});
+
+// Feature: ghost-line, Property 8: Incomplete Tail Recovery
+// **Validates: Requirements 16.6, 20.3**
+test("Property 8: a Data_File with claim and resolve Entries cut inside its final Entry recovers the Task_State derived from the preceding complete Entries", async () => {
+  await fc.assert(
+    fc.asyncProperty(scriptArb(10), cutArb, scriptArb(6), async (script, cut, laterScript) => {
+      const dir = await mkdtemp(join(tmpdir(), "ghost-line-tail-tasks-"));
+      try {
+        const path = join(dir, "ghost-line.jsonl");
+        let tick = 0;
+        const now = (): Date => new Date(Date.UTC(2025, 0, 31, 12, 0, 0) + (tick += 1) * 1000);
+        // Build a valid file of posts, claims and resolves through the real queue.
+        const writer = await createCore({ dataFilePath: path, warn: () => undefined, now });
+        await runScript(writer, script);
+        const entries = [...writer.store.current()];
+        assert.ok(entries.length >= 1, "the script starts with an accepted Task post");
+
+        const lines = entries.map((entry) => Buffer.from(serializeEntry(entry), "utf8"));
+        const preceding = entries.slice(0, -1);
+        const precedingBytes = Buffer.concat(lines.slice(0, -1));
+        const last = lines[lines.length - 1] as Buffer;
+        const kept = keptFromLast(cut, last.length);
+        assert.ok(kept >= 1 && kept < last.length);
+        await writeFile(path, Buffer.concat([precedingBytes, last.subarray(0, kept)]));
+
+        const warnings: string[] = [];
+        const start = (): Promise<Core> => createCore({ dataFilePath: path, warn: (m) => void warnings.push(m), now });
+        let core = await start();
+        assert.equal(warnings.length, 1, `expected one warning, got ${JSON.stringify(warnings)}`);
+        assert.match(warnings[0] as string, new RegExp(`\\bline ${entries.length}\\b.*?\\b${kept} bytes\\b`));
+        assert.deepStrictEqual(core.store.current(), preceding);
+        assert.equal(core.store.nextSeq, entries.length);
+        assert.ok((await readFile(path)).equals(precedingBytes), "the file must hold exactly the preceding Entries");
+
+        // The Task_State after startup equals the one derived from the preceding complete Entries.
+        for (const entry of preceding) {
+          if (entry.kind === "post" && entry.task) {
+            assert.deepStrictEqual(core.store.taskView(entry.seq), deriveTaskView(preceding, entry.seq));
+          }
+        }
+
+        // The series continues, and a further restart keeps the same Timeline and Task views.
+        await runScript(core, laterScript);
+        const timeline = core.store.current();
+        const tasks = taskSnapshot(core.store);
+        assert.deepStrictEqual(timeline.map((update) => update.seq), timeline.map((_, index) => index + 1));
+        const warningCount = warnings.length;
+        core = await start();
+        assert.equal(warnings.length, warningCount, "the recovered file must not warn again");
+        assert.deepStrictEqual(core.store.current(), timeline);
+        assert.deepStrictEqual(taskSnapshot(core.store), tasks);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }),
     { numRuns: 100 },
   );
 });

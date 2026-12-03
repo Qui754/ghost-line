@@ -4,7 +4,7 @@ Ghost Line is a text-mode incident board for a local network. When a site loses 
 
 It needs no internet. The server serves every page, script and style itself, and the browser loads no CDN, web font or analytics.
 
-Milestone 1 (this version) covers posting updates, the live timeline, catch-up after a refresh or dropped connection, and persistence across restarts. Planned: claim and resolve tasks.
+Ghost Line covers posting updates, the live timeline, catch-up after a refresh or dropped connection, persistence across restarts, and a task board where a person can claim a task and resolve it with a closing note.
 
 ## Requirements
 
@@ -85,10 +85,15 @@ npm test
 
 This builds the project and runs the unit and property-based tests.
 
-## Security
+## Trust model
+Ghost Line assumes a trusted local network (a Trusted_LAN: the people who can reach the laptop are the people you work with). It has no authentication, so every device that can reach it is allowed to post, claim and resolve.
+- The server accepts every post, claim and resolve from any device that can reach it. There is no login, password or token.
+- Any person who enters a Handle is treated as that Handle. Names are not verified. Two people who type the same Handle, ignoring letter case and surrounding spaces, are the same person to the board.
+- The page shows a notice saying the same thing.
+- If you deploy Ghost Line on a public free web host, anyone who opens the URL can post, claim and resolve under any Handle.
 
-Ghost Line has no authentication. It assumes a trusted network where every device that can reach it is allowed to post.
-
+Non-goals: authentication and per-person authorization. Ghost Line does not check who a person is and does not limit what a given person may do, beyond the rule that only the Owner of a claimed task can resolve it, which compares typed Handles and is not a security control.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+

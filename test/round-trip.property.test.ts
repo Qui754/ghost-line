@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fc from "fast-check";
+import { AppendQueue } from "../server/append-queue.js";
 import { parseDataFile, parseEntry, serializeEntry } from "../server/data-file.js";
+import { TimelineStore } from "../server/timeline-store.js";
 import type { ClaimUpdate, PostUpdate, ResolveUpdate, Update } from "../shared/types.js";
 import { validateHandle, validateText } from "../shared/validation.js";
+import { runScript, scriptArb } from "./support/actions.js";
 
 // Characters that stress JSON string escaping and line splitting.
 const TRICKY_SEGMENTS = [
@@ -170,4 +173,39 @@ test("Property 10: quotes, backslashes, newlines, tabs, U+2028/U+2029, non-ASCII
   const line = serializeEntry(update);
   assert.ok(!/[\n\r\u2028\u2029]/.test(line.slice(0, -1)));
   assert.deepStrictEqual(parseOk(line.slice(0, -1)), update);
+});
+
+// Feature: ghost-line, Property 10: Serialization Round Trip
+// **Validates: Requirements 6.8, 6.9, 20.5**
+test("Property 10: a whole valid Data_File with claims and resolves round-trips through parseDataFile with no Incomplete_Tail", async () => {
+  let withClaim = 0;
+  let withResolve = 0;
+  await fc.assert(
+    fc.asyncProperty(scriptArb(30), async (script) => {
+      // Build a valid sequence the way the server does: only accepted actions reach the Timeline.
+      let tick = 0;
+      const store = new TimelineStore();
+      const queue = new AppendQueue({
+        writer: { append: async () => undefined },
+        store,
+        now: () => new Date(Date.UTC(2025, 0, 31, 12, 0, 0) + (tick += 1) * 1000),
+      });
+      await runScript({ queue, store }, script);
+      const updates = store.current();
+      if (updates.some((update) => update.kind === "claim")) withClaim += 1;
+      if (updates.some((update) => update.kind === "resolve")) withResolve += 1;
+
+      const text = updates.map((update) => serializeEntry(update)).join("");
+      for (const line of text.split("\n").slice(0, -1)) {
+        assert.ok(!/[\n\r\u2028\u2029]/.test(line), "every Entry is a single line");
+      }
+      const result = parseDataFile(text);
+      assert.ok("entries" in result, "malformed" in result ? `malformed: ${result.malformed.reason}` : "");
+      assert.equal(result.incompleteTail, undefined);
+      assert.deepStrictEqual(result.entries, updates);
+      assert.equal(result.entries.map((entry) => serializeEntry(entry)).join(""), text);
+    }),
+    { numRuns: 150 },
+  );
+  assert.ok(withClaim > 0 && withResolve > 0, `the generator must cover claims (${withClaim}) and resolves (${withResolve})`);
 });

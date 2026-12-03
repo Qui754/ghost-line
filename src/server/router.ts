@@ -110,8 +110,7 @@ export function resolveSince(req: IncomingMessage, url: URL): number {
 }
 
 /**
- * Builds the dispatch table. Later tasks add entries here: `POST /api/claims`
- * and `POST /api/resolves`. The static fallback is not a table entry.
+ * Builds the dispatch table. The static fallback is not a table entry.
  */
 function buildRoutes(core: Core): ReadonlyMap<string, MethodTable> {
   const postPost: RouteHandler = async (req, res) => {
@@ -128,6 +127,31 @@ function buildRoutes(core: Core): ReadonlyMap<string, MethodTable> {
     sendActionResult(res, result);
   };
 
+  const postClaim: RouteHandler = async (req, res) => {
+    const body = await readActionBody(req, res);
+    if (body === undefined) return;
+    // The queue validates author and target; other fields, including seq, are ignored.
+    const result = await core.queue.enqueue({
+      kind: 'claim',
+      author: body['author'],
+      target: body['target'],
+    });
+    sendActionResult(res, result);
+  };
+
+  const postResolve: RouteHandler = async (req, res) => {
+    const body = await readActionBody(req, res);
+    if (body === undefined) return;
+    // The queue validates author, target and note; other fields, including seq, are ignored.
+    const result = await core.queue.enqueue({
+      kind: 'resolve',
+      author: body['author'],
+      target: body['target'],
+      note: body['note'],
+    });
+    sendActionResult(res, result);
+  };
+
   const getEvents: RouteHandler = (req, res, url) => {
     // The stream is long-lived: switch off any idle socket timeout so it is not killed.
     req.socket.setTimeout(0);
@@ -136,6 +160,8 @@ function buildRoutes(core: Core): ReadonlyMap<string, MethodTable> {
 
   return new Map<string, MethodTable>([
     ['/api/posts', { POST: postPost }],
+    ['/api/claims', { POST: postClaim }],
+    ['/api/resolves', { POST: postResolve }],
     ['/api/events', { GET: getEvents }],
   ]);
 }

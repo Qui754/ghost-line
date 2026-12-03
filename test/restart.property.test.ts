@@ -9,6 +9,8 @@ import { createCore } from "../server/core.js";
 import type { Core } from "../server/core.js";
 import { serializeEntry } from "../server/data-file.js";
 import type { Update } from "../shared/types.js";
+import { deriveTaskView } from "../shared/tasks.js";
+import { runScript, scriptArb, taskSnapshot } from "./support/actions.js";
 
 const word = fc
   .array(fc.constantFrom("a", "B", "7", "é", "日", "😀"), { minLength: 1, maxLength: 10 })
@@ -151,4 +153,46 @@ test("Property 7: restart replay keeps the Timeline and assigns N+1 (fixed examp
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+// Feature: ghost-line, Property 7: Restart Replay Determinism
+// **Validates: Requirements 15.4, 19.7, 20.1**
+test("Property 7: restarts with claims and resolves reproduce the Timeline and the Task_State, Owner and Closing_Note of every Task", async () => {
+  await fc.assert(
+    fc.asyncProperty(fc.array(scriptArb(10), { minLength: 1, maxLength: 4 }), async (segments) => {
+      const dir = await mkdtemp(join(tmpdir(), "ghost-line-restart-tasks-"));
+      try {
+        const path = join(dir, "ghost-line.jsonl");
+        const warnings: string[] = [];
+        let tick = 0;
+        const now = (): Date => new Date(Date.UTC(2025, 0, 31, 12, 0, 0) + (tick += 1) * 1000);
+        const start = (): Promise<Core> => createCore({ dataFilePath: path, warn: (m) => void warnings.push(m), now });
+        let core = await start();
+        let accepted = 0;
+        for (const segment of segments) {
+          const outcomes = await runScript(core, segment);
+          accepted += outcomes.filter((outcome) => outcome.result.ok).length;
+          const timelineBefore = core.store.current();
+          const tasksBefore = taskSnapshot(core.store);
+          const nextSeqBefore = core.store.nextSeq;
+          assert.equal(nextSeqBefore, accepted + 1);
+
+          core = await start(); // restart on the same Data_File
+          assert.deepStrictEqual(core.store.current(), timelineBefore, "the Timeline changed across a restart");
+          assert.deepStrictEqual(taskSnapshot(core.store), tasksBefore, "a Task_State, Owner or Closing_Note changed across a restart");
+          assert.equal(core.store.nextSeq, nextSeqBefore);
+          // Each Task view also equals a fresh derivation from the replayed Timeline.
+          for (const update of core.store.current()) {
+            if (update.kind === "post" && update.task) {
+              assert.deepStrictEqual(core.store.taskView(update.seq), deriveTaskView(core.store.current(), update.seq));
+            }
+          }
+        }
+        assert.deepStrictEqual(warnings, [], "a clean file must not produce startup warnings");
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }),
+    { numRuns: 100 },
+  );
 });

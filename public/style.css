@@ -177,22 +177,73 @@ textarea:focus,
 
 /* ---- Error region: distinct frame and an ERROR label, shown only while it has text. ---- */
 
-#error:empty {
-  display: none;
-}
-
-#error:not(:empty) {
+#error-region {
   margin: 0 0 12px;
   padding: 8px 12px;
   border: 3px double var(--warn);
   color: var(--warn);
 }
+#error-region p {
+  margin: 0 0 8px;
+}
+#error-region .error-label::after {
+  content: ":";
+}
+#error-region button {
+  border-color: var(--warn);
+  background: var(--warn);
+  color: var(--bg);
+}
 
-#error:not(:empty)::before {
-  content: "ERROR: ";
+/* ---- Trusted-network notice: always visible and framed. ---- */
+.notice {
+  padding: 8px 12px;
+  border: 2px dashed var(--fg);
+}
+.notice::before {
+  content: "[i] ";
   font-weight: bold;
 }
 
+/* ---- Task board: rows wrap at 320 px; controls are at least 44 x 44 px. ---- */
+#tasks-empty {
+  color: var(--dim);
+  font-style: italic;
+}
+#tasks > .task-row {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--dim);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#tasks .seq,
+#tasks .handle,
+#tasks .task-state,
+#tasks .owner {
+  font-weight: bold;
+}
+#tasks .note {
+  color: var(--dim);
+}
+#tasks .claim-button,
+#tasks .resolve-button {
+  display: block;
+  min-width: 44px;
+  min-height: 44px;
+  margin-top: 8px;
+}
+#tasks .resolve-form {
+  margin-top: 8px;
+  white-space: normal;
+}
+#tasks .resolve-form label {
+  display: flex;
+}
+#tasks .note-field {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+}
 /* ---- Timeline ---- */
 
 #timeline-empty {
@@ -218,6 +269,8 @@ textarea:focus,
   cursor: help;
 }
 
+#timeline .action,
+#timeline .action,
 #timeline .task-marker,
 #timeline .task-state {
   font-weight: bold;
