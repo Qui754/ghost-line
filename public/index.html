@@ -10,7 +10,8 @@
   <header>
     <h1>Ghost Line</h1>
     <p>Connection: <span id="connection" role="status" aria-live="polite" data-state="connecting">connecting</span></p>
-    <p id="trust-notice" class="notice">Notice: this board runs on a trusted network. It has no login and does not verify names. Anyone who enters a Handle is treated as that Handle.</p>
+    <p id="manager-line" hidden>Manager: <span id="manager" class="handle"></span></p>
+    <p id="trust-notice" class="notice">Notice: this board runs on a trusted network. It has no login and does not verify names, including the name of the Manager. Anyone who enters a Handle is treated as that Handle.</p>
   </header>
 
   <main>
@@ -39,6 +40,7 @@
     </div>
     <section aria-label="Tasks">
       <h2>Tasks</h2>
+      <p id="tasks-summary" role="status" aria-live="polite">0 total · 0 OPEN · 0 CLAIMED · 0 RESOLVED</p>
       <p id="tasks-empty">No tasks yet.</p>
       <div id="tasks"></div>
     </section>

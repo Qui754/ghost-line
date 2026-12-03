@@ -4,14 +4,25 @@ import type { Update } from '../shared/types.js';
 import { controlsFor } from './controls.js';
 import { bindHandleField, createHandleStore } from './handle.js';
 import type { StorageResolver } from './handle.js';
-import { renderAssignLine, renderClaimLine, renderPostLine, renderResolveLine, renderTaskRow } from './render.js';
+import { fetchManager } from './manager.js';
+import type { ManagerFetch } from './manager.js';
+import {
+  renderAssignLine,
+  renderAssignRow,
+  renderClaimLine,
+  renderPostLine,
+  renderResolveLine,
+  renderTaskRow,
+  sortTasks,
+  summaryLine,
+} from './render.js';
 import { SseClient } from './sse-client.js';
 import { mergeUpdate } from './timeline.js';
 
 /** Shown when the request never got an HTTP response (Requirement 1.12 keeps the typed text). */
 export const NETWORK_ERROR_MESSAGE = 'The server could not be reached. Your text was kept; try again.';
 
-/** Shown when a claim or resolve never got an HTTP response. */
+/** Shown when a claim, resolve or assign never got an HTTP response. */
 export const NETWORK_ERROR_ACTION_MESSAGE = 'The server could not be reached. Try again.';
 
 /** The slice of `fetch` the app uses, so a test can inject one. */
@@ -47,7 +58,7 @@ function updateFrom(bodyText: string): Update | null {
     if (typeof parsed !== 'object' || parsed === null) return null;
     const { seq, kind } = parsed as { seq?: unknown; kind?: unknown };
     if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 1) return null;
-    if (kind !== 'post' && kind !== 'claim' && kind !== 'resolve') return null;
+    if (kind !== 'post' && kind !== 'claim' && kind !== 'resolve' && kind !== 'assign') return null;
     return parsed as Update;
   } catch {
     return null;
@@ -67,6 +78,7 @@ export function startApp(
   fetchFn: FetchLike,
   createSse = (opts: ConstructorParameters<typeof SseClient>[0]) => new SseClient(opts),
   resolveStorage?: StorageResolver,
+  managerFetch?: ManagerFetch,
 ): SseClient {
   const form = requireElement<HTMLFormElement>(doc, 'post-form');
   const handleInput = requireElement<HTMLInputElement>(doc, 'handle');
@@ -82,13 +94,20 @@ export function startApp(
   const tasksEmpty = requireElement<HTMLElement>(doc, 'tasks-empty');
   const emptyNote = requireElement<HTMLElement>(doc, 'timeline-empty');
   const handlePrompt = requireElement<HTMLElement>(doc, 'handle-prompt');
+  const summaryEl = requireElement<HTMLElement>(doc, 'tasks-summary');
+  const managerLine = requireElement<HTMLElement>(doc, 'manager-line');
+  const managerEl = requireElement<HTMLElement>(doc, 'manager');
 
   let display: Update[] = [];
   let inFlight = false;
-  /** Task_Ids with a claim or resolve request in progress; their controls stay disabled (Requirement 17.7). */
+  /** The Manager_Handle, or null when none is configured. Kept in memory only (Requirement 26.2). */
+  let manager: string | null = null;
+  /** Task_Ids with a claim, resolve or assign request in progress; their controls stay disabled (Requirement 17.7). */
   const pendingTasks = new Set<number>();
   /** Closing_Note text typed per Task, kept across re-renders of the task list. */
   const noteDrafts = new Map<number, string>();
+  /** Assignee text typed per Task, kept across re-renders of the task list. */
+  const assigneeDrafts = new Map<number, string>();
 
   const handleStore = createHandleStore(resolveStorage);
 
@@ -132,8 +151,7 @@ export function startApp(
 
   const appendLine = (update: Update): void => {
     if (update.kind === 'post') {
-      const state = update.task ? deriveTaskView(display, update.seq)?.state : undefined;
-      timeline.appendChild(renderPostLine(doc, update, state));
+      timeline.appendChild(renderPostLine(doc, update));
     } else if (update.kind === 'claim') {
       timeline.appendChild(renderClaimLine(doc, update));
     } else if (update.kind === 'assign') {
@@ -156,11 +174,12 @@ export function startApp(
     const appendedAtEnd = merged[merged.length - 1] === incoming;
     display = merged;
     syncEmptyNote();
-    // A claim or resolve changes the Task_State shown on an earlier line, so it rebuilds the lines too.
-    if (appendedAtEnd && incoming.kind === 'post') {
+    // Timeline lines show no Task_State, so an Update at the end is just appended; the task list
+    // below is rebuilt for every Update.
+    if (appendedAtEnd) {
       appendLine(incoming);
     } else {
-      renderAll(); // out-of-order arrival or a state change: rebuild so lines stay correct
+      renderAll(); // out-of-order arrival: rebuild so lines stay in seq order
     }
     renderTasks();
     if (stickToBottom) scrollToBottom();
@@ -177,8 +196,25 @@ export function startApp(
     onStatus: (status) => {
       connection.textContent = status;
       connection.setAttribute('data-state', status); // styling hook; the text carries the meaning
+      // After a drop, ask for the Manager again once the stream is back (Requirement 26.3).
+      if (status === 'reconnecting') {
+        managerStale = true;
+      } else if (managerStale) {
+        managerStale = false;
+        void loadManager();
+      }
     },
   });
+
+  let managerStale = false;
+
+  /** Reads the Manager from the server and shows it. A failed request means no Manager is shown. */
+  async function loadManager(): Promise<void> {
+    manager = await fetchManager(managerFetch);
+    managerEl.textContent = manager ?? '';
+    managerLine.hidden = manager === null;
+    renderTasks(); // the ASSIGN rows depend on the Manager
+  }
 
   form.addEventListener('submit', (event: Event) => {
     event.preventDefault();
@@ -263,7 +299,7 @@ export function startApp(
 
   /** Builds the controls of one task row from `controlsFor` (Requirements 17.2 to 17.5, 17.8). */
   function renderControls(view: TaskView): HTMLElement | null {
-    const controls = controlsFor(view, handleStore.get());
+    const controls = controlsFor(view, handleStore.get(), manager);
     const busy = pendingTasks.has(view.taskId);
     if (controls.kind === 'claim') {
       const claim = doc.createElement('button');
@@ -311,29 +347,65 @@ export function startApp(
   }
 
   /**
-   * Recomputes every TaskView from the displayed Timeline and rebuilds the task list
-   * (Requirements 15.5, 17.1, 17.6). Called whenever the Timeline or the Handle changes.
+   * Builds the Manager's ASSIGN row for one Task (Requirements 26.4, 26.7 to 26.11). The control
+   * is disabled while the Assignee is empty after trimming, the Handle is empty, or a request
+   * for this Task is in progress.
+   */
+  function renderAssign(view: TaskView): HTMLElement {
+    const form = renderAssignRow(doc, view);
+    const field = form.querySelector<HTMLInputElement>('.assignee-field');
+    const button = form.querySelector<HTMLButtonElement>('.assign-button');
+    if (field === null || button === null) return form;
+    const busy = pendingTasks.has(view.taskId);
+    field.value = assigneeDrafts.get(view.taskId) ?? '';
+    field.disabled = busy;
+    const syncButton = (): void => {
+      button.disabled = busy || field.value.trim() === '' || handleStore.isEmpty();
+    };
+    syncButton();
+    field.addEventListener('input', () => {
+      assigneeDrafts.set(view.taskId, field.value);
+      syncButton();
+    });
+    form.addEventListener('submit', (event: Event) => {
+      event.preventDefault();
+      if (button.disabled) return;
+      void submitTaskAction('/api/assigns', view.taskId, { assignee: field.value }).then((accepted) => {
+        if (accepted) assigneeDrafts.delete(view.taskId);
+      });
+    });
+    return form;
+  }
+
+  /**
+   * Recomputes every TaskView from the displayed Timeline and rebuilds the task list in
+   * `sortTasks` order, with the Summary_Line (Requirements 15.5, 17.1, 17.6, 17.11, 17.12).
+   * Called whenever the Timeline, the Handle or the Manager changes.
    */
   function renderTasks(): void {
     const active = doc.activeElement;
     const focusedId = active instanceof HTMLElement && tasksEl.contains(active) ? active.id : '';
     tasksEl.textContent = '';
-    let count = 0;
+    const views: TaskView[] = [];
     for (const update of display) {
       if (update.kind !== 'post' || !update.task) continue;
       const view = deriveTaskView(display, update.seq);
-      if (view === undefined) continue;
-      count += 1;
+      if (view !== undefined) views.push(view);
+    }
+    for (const view of sortTasks(views)) {
       const row = renderTaskRow(doc, view);
       const controls = renderControls(view);
       if (controls !== null) row.appendChild(controls);
+      if (controlsFor(view, handleStore.get(), manager).assign) row.appendChild(renderAssign(view));
       tasksEl.appendChild(row);
     }
-    tasksEmpty.hidden = count > 0;
+    summaryEl.textContent = summaryLine(views);
+    tasksEmpty.hidden = views.length > 0;
     if (focusedId !== '') doc.getElementById(focusedId)?.focus(); // keep typing in a Closing_Note field
   }
 
   renderTasks();
+  void loadManager();
   sse.start();
   return sse;
 }

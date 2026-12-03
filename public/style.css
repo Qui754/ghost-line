@@ -231,23 +231,32 @@ textarea:focus,
   font-weight: bold;
 }
 #tasks .claim-button,
-#tasks .resolve-button {
+#tasks .resolve-button,
+#tasks .assign-button {
   display: block;
   min-width: 44px;
   min-height: 44px;
   margin-top: 8px;
 }
-#tasks .resolve-form {
+#tasks .resolve-form,
+#tasks .assign-form {
   margin-top: 8px;
   white-space: normal;
 }
-#tasks .resolve-form label {
+#tasks .resolve-form label,
+#tasks .assign-form label {
   display: flex;
 }
-#tasks .note-field {
+#tasks .note-field,
+#tasks .assignee-field {
   display: block;
+  box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
   min-height: 44px;
+}
+#tasks-summary {
+  font-weight: bold;
 }
 /* ---- Timeline ---- */
 

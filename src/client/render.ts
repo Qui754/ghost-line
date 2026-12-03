@@ -18,10 +18,8 @@ export interface PostLine {
   /** Timestamp as stored (ISO 8601 UTC). Shown as the tooltip of the time. */
   readonly iso: string;
   readonly text: string;
-  /** `[TASK]` when the Update is a Task, otherwise null. */
+  /** `[TASK]` when the Update is a Task, otherwise null. The line never shows a Task_State. */
   readonly marker: string | null;
-  /** Task_State shown on the line (`open` for a new Task), otherwise null. */
-  readonly state: string | null;
 }
 
 /** Marker shown on a Task line. */
@@ -42,10 +40,9 @@ export function formatLocalTime(iso: string): string {
 
 /**
  * Build the line model for a Post_Update. Pure; no DOM or browser globals.
- * `state` is the current Task_State of a Task post (Requirement 17.1); it defaults to `open`,
- * the state of a Task with no accepted claim.
+ * A Task post shows the `[TASK]` marker and no Task_State; the state lives in the task list.
  */
-export function postLine(update: PostUpdate, state: TaskState = 'open'): PostLine {
+export function postLine(update: PostUpdate): PostLine {
   return {
     seq: `#${update.seq}`,
     handle: update.author,
@@ -53,16 +50,14 @@ export function postLine(update: PostUpdate, state: TaskState = 'open'): PostLin
     iso: update.at,
     text: update.text,
     marker: update.task ? TASK_MARKER : null,
-    state: update.task ? state : null,
   };
 }
 
-/** Plain-text form of a post line: `#7 HH:MM:SS <handle>: [TASK] open <text>`. */
-export function formatPostLine(update: PostUpdate, state: TaskState = 'open'): string {
-  const line = postLine(update, state);
+/** Plain-text form of a post line: `#7 HH:MM:SS <handle>: [TASK] <text>`. */
+export function formatPostLine(update: PostUpdate): string {
+  const line = postLine(update);
   const parts = [line.seq, line.time, `${line.handle}:`];
   if (line.marker !== null) parts.push(line.marker);
-  if (line.state !== null) parts.push(line.state);
   parts.push(line.text);
   return parts.join(' ');
 }
@@ -77,8 +72,8 @@ export interface ElementFactory {
  * never `innerHTML`, so Handle and text render as literal text (XSS-safe).
  * `doc` is injected; no browser global is read at import or call time.
  */
-export function renderPostLine(doc: ElementFactory, update: PostUpdate, state: TaskState = 'open'): HTMLElement {
-  const line = postLine(update, state);
+export function renderPostLine(doc: ElementFactory, update: PostUpdate): HTMLElement {
+  const line = postLine(update);
   const row = doc.createElement('div');
 
   const addSpan = (className: string, content: string, tooltip?: string): void => {
@@ -94,7 +89,6 @@ export function renderPostLine(doc: ElementFactory, update: PostUpdate, state: T
   addSpan('at', line.time, line.iso);
   addSpan('handle', `${line.handle}:`);
   if (line.marker !== null) addSpan('task-marker', line.marker);
-  if (line.state !== null) addSpan('task-state', line.state);
   const text = doc.createElement('span');
   text.className = 'text';
   text.textContent = line.text;
@@ -108,19 +102,19 @@ function textSeparator(doc: ElementFactory): HTMLElement {
   return sep;
 }
 
-/** Line model for a Claim_Update: #8 HH:MM:SS Ana: CLAIM #3. */
+/** Line model for a Claim_Update: #8 HH:MM:SS Ana CLAIMED #3. */
 export interface ClaimLine {
   readonly seq: string;
   readonly handle: string;
   readonly time: string;
   readonly iso: string;
-  /** Label of the action, CLAIM. */
+  /** Label of the action, CLAIMED. */
   readonly label: string;
   /** Task_Id the claim targets, as displayed, e.g. #3. */
   readonly target: string;
 }
 
-/** Line model for a Resolve_Update: #9 HH:MM:SS Ana: RESOLVE #3 <note>. */
+/** Line model for a Resolve_Update: #9 HH:MM:SS Ana RESOLVED #3: <note>. */
 export interface ResolveLine {
   readonly seq: string;
   readonly handle: string;
@@ -146,8 +140,9 @@ export interface TaskRow {
   readonly note: string | null;
 }
 
-export const CLAIM_LABEL = 'CLAIM';
-export const RESOLVE_LABEL = 'RESOLVE';
+export const CLAIMED_LABEL = 'CLAIMED';
+export const RESOLVED_LABEL = 'RESOLVED';
+export const ASSIGNED_LABEL = 'ASSIGNED';
 
 /** Build the line model for a Claim_Update. Pure. */
 export function claimLine(update: ClaimUpdate): ClaimLine {
@@ -156,7 +151,7 @@ export function claimLine(update: ClaimUpdate): ClaimLine {
     handle: update.author,
     time: formatLocalTime(update.at),
     iso: update.at,
-    label: CLAIM_LABEL,
+    label: CLAIMED_LABEL,
     target: `#${update.target}`,
   };
 }
@@ -168,7 +163,7 @@ export function resolveLine(update: ResolveUpdate): ResolveLine {
     handle: update.author,
     time: formatLocalTime(update.at),
     iso: update.at,
-    label: RESOLVE_LABEL,
+    label: RESOLVED_LABEL,
     target: `#${update.target}`,
     note: update.note,
   };
@@ -186,16 +181,47 @@ export function taskRow(view: TaskView): TaskRow {
   };
 }
 
-/** Plain-text form of a claim line: #8 HH:MM:SS Ana: CLAIM #3. */
+/** Plain-text form of a claim line: #8 HH:MM:SS Ana CLAIMED #3. */
 export function formatClaimLine(update: ClaimUpdate): string {
   const line = claimLine(update);
-  return [line.seq, line.time, `${line.handle}:`, line.label, line.target].join(' ');
+  return [line.seq, line.time, line.handle, line.label, line.target].join(' ');
 }
 
-/** Plain-text form of a resolve line: #9 HH:MM:SS Ana: RESOLVE #3 <note>. */
+/** Plain-text form of a resolve line: #9 HH:MM:SS Ana RESOLVED #3: <note>. */
 export function formatResolveLine(update: ResolveUpdate): string {
   const line = resolveLine(update);
-  return [line.seq, line.time, `${line.handle}:`, line.label, line.target, line.note].join(' ');
+  return [line.seq, line.time, line.handle, line.label, `${line.target}:`, line.note].join(' ');
+}
+
+/** Line model for an Assign_Update: #10 HH:MM:SS Maria ASSIGNED #3 to Ben. */
+export interface AssignLine {
+  readonly seq: string;
+  /** The author of the Update, the Manager. */
+  readonly manager: string;
+  readonly time: string;
+  readonly iso: string;
+  readonly label: string;
+  readonly target: string;
+  readonly assignee: string;
+}
+
+/** Build the line model for an Assign_Update. Pure. */
+export function assignLine(update: AssignUpdate): AssignLine {
+  return {
+    seq: `#${update.seq}`,
+    manager: update.author,
+    time: formatLocalTime(update.at),
+    iso: update.at,
+    label: ASSIGNED_LABEL,
+    target: `#${update.target}`,
+    assignee: update.assignee,
+  };
+}
+
+/** Plain-text form of an assign line: #10 HH:MM:SS Maria ASSIGNED #3 to Ben. */
+export function formatAssignLine(update: AssignUpdate): string {
+  const line = assignLine(update);
+  return [line.seq, line.time, line.manager, line.label, line.target, 'to', line.assignee].join(' ');
 }
 
 /** Task_State as shown in a task row: `[OPEN]`, `[CLAIMED]` or `[RESOLVED]`. */
@@ -244,7 +270,7 @@ export function renderClaimLine(doc: ElementFactory, update: ClaimUpdate): HTMLE
   const row = doc.createElement('div');
   appendSpan(doc, row, 'seq', line.seq);
   appendSpan(doc, row, 'at', line.time, line.iso);
-  appendSpan(doc, row, 'handle', `${line.handle}:`);
+  appendSpan(doc, row, 'handle', line.handle);
   appendSpan(doc, row, 'action', line.label);
   const target = doc.createElement('span');
   target.className = 'target';
@@ -259,9 +285,9 @@ export function renderResolveLine(doc: ElementFactory, update: ResolveUpdate): H
   const row = doc.createElement('div');
   appendSpan(doc, row, 'seq', line.seq);
   appendSpan(doc, row, 'at', line.time, line.iso);
-  appendSpan(doc, row, 'handle', `${line.handle}:`);
+  appendSpan(doc, row, 'handle', line.handle);
   appendSpan(doc, row, 'action', line.label);
-  appendSpan(doc, row, 'target', line.target);
+  appendSpan(doc, row, 'target', `${line.target}:`);
   const note = doc.createElement('span');
   note.className = 'note';
   note.textContent = line.note;
@@ -270,19 +296,21 @@ export function renderResolveLine(doc: ElementFactory, update: ResolveUpdate): H
 }
 
 /**
- * Build a DOM element for an assign line. Minimal placeholder; tasks 26.1, 33.3 and
- * 33.4 replace it with the final behavior. `textContent` only.
+ * Build a DOM element for an assign line: `<manager> ASSIGNED #<id> to <assignee>` with the
+ * Sequence_Number and time. `textContent` only, so Handles render as literal text.
  */
 export function renderAssignLine(doc: ElementFactory, update: AssignUpdate): HTMLElement {
+  const line = assignLine(update);
   const row = doc.createElement('div');
-  appendSpan(doc, row, 'seq', `#${update.seq}`);
-  appendSpan(doc, row, 'at', formatLocalTime(update.at), update.at);
-  appendSpan(doc, row, 'handle', `${update.author}:`);
-  appendSpan(doc, row, 'action', 'ASSIGN');
-  appendSpan(doc, row, 'target', `#${update.target}`);
+  appendSpan(doc, row, 'seq', line.seq);
+  appendSpan(doc, row, 'at', line.time, line.iso);
+  appendSpan(doc, row, 'handle', line.manager);
+  appendSpan(doc, row, 'action', line.label);
+  appendSpan(doc, row, 'target', line.target);
+  appendSpan(doc, row, 'action', 'to');
   const assignee = doc.createElement('span');
   assignee.className = 'assignee';
-  assignee.textContent = update.assignee;
+  assignee.textContent = line.assignee;
   row.appendChild(assignee);
   return row;
 }
@@ -336,4 +364,55 @@ export function renderTaskRow(doc: ElementFactory, view: TaskView): HTMLElement 
     el.appendChild(note);
   }
   return el;
+}
+const STATE_ORDER: Record<TaskState, number> = { open: 0, claimed: 1, resolved: 2 };
+
+/**
+ * Orders Task views for the task list: OPEN, then CLAIMED, then RESOLVED, and by ascending
+ * Task_Id within a state (Requirement 17.11). Pure; returns a new array.
+ */
+export function sortTasks(views: readonly TaskView[]): TaskView[] {
+  return [...views].sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || a.taskId - b.taskId);
+}
+
+/**
+ * The Summary_Line over the task list (Requirement 17.12):
+ * `<n> total · <a> OPEN · <b> CLAIMED · <c> RESOLVED`.
+ */
+export function summaryLine(views: readonly TaskView[]): string {
+  let open = 0;
+  let claimed = 0;
+  let resolved = 0;
+  for (const view of views) {
+    if (view.state === 'open') open += 1;
+    else if (view.state === 'claimed') claimed += 1;
+    else resolved += 1;
+  }
+  return `${views.length} total${META_SEPARATOR}${open} OPEN${META_SEPARATOR}${claimed} CLAIMED${META_SEPARATOR}${resolved} RESOLVED`;
+}
+
+/**
+ * Builds the ASSIGN row of one Task: the text `ASSIGN TO`, an Assignee field and an ASSIGN
+ * control (Requirements 26.4, 26.9). Only `textContent` and attributes are set, so no
+ * server-supplied text is parsed as markup. The caller adds the listeners.
+ */
+export function renderAssignRow(doc: Document, view: TaskView): HTMLFormElement {
+  const form = doc.createElement('form');
+  form.className = 'assign-form';
+  form.autocomplete = 'off';
+  const label = doc.createElement('label');
+  label.textContent = 'ASSIGN TO';
+  const field = doc.createElement('input');
+  field.type = 'text';
+  field.className = 'assignee-field';
+  field.id = `assignee-${view.taskId}`;
+  field.autocomplete = 'off';
+  label.htmlFor = field.id;
+  const button = doc.createElement('button');
+  button.type = 'submit';
+  button.className = 'assign-button';
+  button.textContent = 'ASSIGN';
+  button.setAttribute('aria-label', `ASSIGN task #${view.taskId}`);
+  form.append(label, field, button);
+  return form;
 }

@@ -627,53 +627,53 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Cover: two SSE clients see an accepted assign within 2 seconds, a non-Manager is rejected naming the Manager, `GET /api/manager` with and without a Manager, oversize and invalid JSON bodies
     - _Requirements: 22.6, 23.1, 23.2, 23.4, 26.1_
 
-- [ ] 30. [Milestone 3] Property tests for assign
-  - [ ] 30.1 Extend the shared test generators with assign actions and Managers
+- [x] 30. [Milestone 3] Property tests for assign
+  - [x] 30.1 Extend the shared test generators with assign actions and Managers
     - In `test/support/actions.ts`, add an `assign` action generator (Handles that differ from the Manager_Handle only in letter case and whitespace, valid and invalid Assignees, valid and invalid targets) and a `ManagerConfig | null` generator
     - Verify: `npm run build` succeeds and existing property tests pass
     - _Requirements: 27.1, 28.1_
 
-  - [ ] 30.2 Extend the Claim Decision Correctness and Single Ownership property test to assign
+  - [x] 30.2 Extend the Claim Decision Correctness and Single Ownership property test to assign
     - In `test/claim.property.test.ts`, generate assigns and concurrent claims and assigns for the same Task; at least 100 runs
     - Check: at every prefix each claimed or resolved Task has exactly one Owner, a Task has at most one claim and no claim after an assign, and the Owner equals the Handle of the latest accepted claim or assign
     - **Property 14: Claim Decision Correctness and Single Ownership**
     - **Validates: Requirements 13.2, 25.1, 25.2, 28.1, 28.2, 28.4**
     - Verify: `npm test` passes
 
-  - [ ] 30.3 Extend the Rejection Leaves State Unchanged property test to assign
+  - [x] 30.3 Extend the Rejection Leaves State Unchanged property test to assign
     - In `test/rejection.property.test.ts`, include rejected assigns of every reason (including no Manager configured and a simulated write failure); at least 100 runs
     - Check the Timeline, the Data_File bytes, the next `seq` and the `onAccepted` call count are identical before and after
     - **Property 3: Rejection Leaves State Unchanged**
     - **Validates: Requirements 23.10, 27.5, 27.6**
     - Verify: `npm test` passes
 
-  - [ ] 30.4 Write the property test: only the Manager can assign
+  - [x] 30.4 Write the property test: only the Manager can assign
     - File: `test/assign-manager.property.test.ts`; at least 100 runs; in-memory writer
     - Generate posts, claims, resolves and assigns from several Handles including case and whitespace variants of the Manager_Handle, with and without a Manager; check an assign is accepted if and only if a Manager is configured, the submitting Handle_Key equals the Manager's, the target is an open or claimed Task and the Assignee is valid; every accepted Assign_Update has an author whose Handle_Key equals the Manager's; with no Manager every assign is rejected; with several violations the error is that of the first applicable check in the order of requirement 23.9
     - **Property 19: Only the Manager Can Assign**
     - **Validates: Requirements 21.5, 22.1, 23.2, 23.3, 23.4, 23.5, 23.6, 23.7, 23.8, 23.9, 27.1, 27.2, 27.3, 27.6**
     - Verify: `npm test` passes
 
-  - [ ] 30.5 Write the property test: the Owner after ASSIGN is the Assignee
+  - [x] 30.5 Write the property test: the Owner after ASSIGN is the Assignee
     - File: `test/assign-owner.property.test.ts`; at least 100 runs; in-memory writer
     - Check after every accepted assign the Task is `claimed` and the Owner equals the Assignee (also when the Assignee already owned it); the derived Owner of every Task equals the Owner from an independent model that replays the accepted actions in ascending `seq` order; a resolve is accepted only from the new Owner's Handle_Key (a previous Owner and a Manager who is not the Owner are rejected); for a concurrent claim and assign on one open Task the lower `seq` decides (claim first: both accepted and the Assignee owns; assign first: the claim is rejected with `already claimed by <Assignee>`)
     - **Property 20: Owner After Assign and Sequence-Order Resolution**
     - **Validates: Requirements 22.2, 22.3, 22.4, 25.1, 25.3, 25.4, 25.5, 25.6, 25.7, 25.8, 27.4, 28.3, 28.5, 28.6**
     - Verify: `npm test` passes
 
-  - [ ] 30.6 Extend the Sequence Number Integrity property test to assign
+  - [x] 30.6 Extend the Sequence Number Integrity property test to assign
     - In `test/sequence.property.test.ts`, include accepted and rejected assigns with a configured Manager; at least 100 runs
     - **Property 1: Sequence Number Integrity**
     - **Validates: Requirements 16.1, 20.6**
     - Verify: `npm test` passes
 
-  - [ ] 30.7 Extend the Restart Replay Determinism property test to assign
+  - [x] 30.7 Extend the Restart Replay Determinism property test to assign
     - In `test/restart.property.test.ts`, include assigns and compare Task_State, Owner and Closing_Note of every Task before and after the restart; restart with the same Manager, no Manager and a different Manager; at least 100 runs
     - **Property 7: Restart Replay Determinism**
     - **Validates: Requirements 15.4, 20.6, 24.6, 28.7**
     - Verify: `npm test` passes
 
-  - [ ] 30.8 Extend the Incomplete Tail Recovery property test to assign
+  - [x] 30.8 Extend the Incomplete Tail Recovery property test to assign
     - In `test/tail.property.test.ts`, include `assign` Entries (including as the truncated last Entry) and check the Task_State and Owner after startup equal those derived from the preceding complete Entries; at least 100 runs
     - **Property 8: Incomplete Tail Recovery**
     - **Validates: Requirements 16.6, 20.6**
@@ -705,57 +705,57 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 15: Resolve Decision Correctness**
     - **Validates: Requirements 25.4, 25.5, 28.5**
 
-- [ ] 31. Checkpoint - Server side of Milestone 3 complete
+- [x] 31. Checkpoint - Server side of Milestone 3 complete
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 32. [Milestone 3] Manager configuration in the browser
-  - [ ] 32.1 Implement the client Manager module
+- [x] 32. [Milestone 3] Manager configuration in the browser
+  - [x] 32.1 Implement the client Manager module
     - In `src/client/manager.ts`, implement `fetchManager()` that requests `GET /api/manager` and returns the Handle or `null` (a failed request returns `null`), and `isManager(currentHandle, manager)` that compares with `handleKey`
     - Verify: `npm run build` succeeds
     - _Requirements: 26.1, 26.2, 26.5, 26.6_
 
-  - [ ] 32.2 Load and show the Manager in the page
+  - [x] 32.2 Load and show the Manager in the page
     - In `public/index.html`, add an element for the Manager_Handle; in `src/client/app.ts`, call `fetchManager` on page load, keep the result in memory, show the Manager_Handle when one is configured, and call `fetchManager` again whenever the SSE stream reconnects
     - Verify: `npm run build` succeeds; with `GHOST_LINE_MANAGER` set the page shows the Manager_Handle, and without it shows none
     - _Requirements: 26.2, 26.3_
 
-- [ ] 33. [Milestone 3] Timeline line wording and task list order
-  - [ ] 33.1 Show `[TASK]` only on post lines
+- [x] 33. [Milestone 3] Timeline line wording and task list order
+  - [x] 33.1 Show `[TASK]` only on post lines
     - In `src/client/render.ts`, change `postLine`, `formatPostLine` and `renderPostLine` to show the `[TASK]` marker for a Task post and no Task_State (remove the state parameter); update the callers in `src/client/app.ts`
     - Verify: `npm run build` succeeds
     - _Requirements: 1.9, 1.10_
 
-  - [ ] 33.2 Use the new wording for claim and resolve lines
+  - [x] 33.2 Use the new wording for claim and resolve lines
     - In `src/client/render.ts`, change `formatClaimLine` and `renderClaimLine` to `<handle> CLAIMED #<id>` and `formatResolveLine` and `renderResolveLine` to `<handle> RESOLVED #<id>: <note>`, each with the Sequence_Number and timestamp
     - Verify: `npm run build` succeeds
     - _Requirements: 16.5_
 
-  - [ ] 33.3 Add the assign line renderer
+  - [x] 33.3 Add the assign line renderer
     - In `src/client/render.ts`, add `assignLine`, `formatAssignLine` and `renderAssignLine` for `<manager> ASSIGNED #<id> to <assignee>`, where `<manager>` is the author of the Update, with Sequence_Number and timestamp; use `textContent` only; replace the placeholder case from task 25.2
     - Verify: `npm run build` succeeds
     - _Requirements: 16.5_
 
-  - [ ] 33.4 Show assign lines in the Timeline
+  - [x] 33.4 Show assign lines in the Timeline
     - In `src/client/app.ts`, route an `assign` Update to `renderAssignLine` where the Timeline lines are built; Task_State changes still refresh the task list
     - Verify: `npm run build` succeeds
     - _Requirements: 16.3, 16.5, 17.6_
 
-  - [ ] 33.5 Implement `sortTasks`
+  - [x] 33.5 Implement `sortTasks`
     - In `src/client/render.ts`, add pure `sortTasks(views)` ordering by Task_State `open`, `claimed`, `resolved` and by ascending Task_Id within a state, returning a new array
     - Verify: `npm run build` succeeds
     - _Requirements: 17.11_
 
-  - [ ] 33.6 Implement `summaryLine`
+  - [x] 33.6 Implement `summaryLine`
     - In `src/client/render.ts`, add pure `summaryLine(views)` returning `<n> total Â· <a> OPEN Â· <b> CLAIMED Â· <c> RESOLVED`; an empty list gives `0 total Â· 0 OPEN Â· 0 CLAIMED Â· 0 RESOLVED`
     - Verify: `npm run build` succeeds
     - _Requirements: 17.12_
 
-  - [ ] 33.7 Render the sorted task list and the Summary_Line
+  - [x] 33.7 Render the sorted task list and the Summary_Line
     - In `public/index.html`, add an element under the TASKS heading for the Summary_Line; in `src/client/app.ts`, render the rows in `sortTasks` order and update the Summary_Line on every Task_State change
     - Verify: `npm run build` succeeds; with posts, claims and a resolve the list shows OPEN, then CLAIMED, then RESOLVED, and the Summary_Line counts match
     - _Requirements: 17.6, 17.11, 17.12_
 
-  - [ ] 33.8 Update the Rendering Completeness property test for the new formats
+  - [x] 33.8 Update the Rendering Completeness property test for the new formats
     - In `test/render.property.test.ts`, check the new wording of post (with `[TASK]` and no Task_State), claim, resolve and assign lines, and update any other existing test that asserts the old formats; at least 100 runs
     - **Property 17: Rendering Completeness**
     - **Validates: Requirements 1.9, 1.10, 3.3, 16.3, 16.5, 17.1**
@@ -766,33 +766,33 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 22: Task List Order and Summary Line**
     - **Validates: Requirements 17.11, 17.12**
 
-- [ ] 34. [Milestone 3] Manager ASSIGN controls
-  - [ ] 34.1 Extend `controlsFor` with the ASSIGN decision
+- [x] 34. [Milestone 3] Manager ASSIGN controls
+  - [x] 34.1 Extend `controlsFor` with the ASSIGN decision
     - In `src/client/controls.ts`, add the Manager as a third parameter and return the existing control plus an `assign` flag that is true only when a Manager is configured, the state is `open` or `claimed`, and the viewer's Handle_Key equals the Manager_Handle's Handle_Key and the viewer Handle is non-empty after trimming; never for a `resolved` Task
     - Verify: `npm run build` succeeds, and a quick call covers Manager, non-Manager, no Manager and resolved
     - _Requirements: 11.3, 17.5, 26.4, 26.5, 26.6_
 
-  - [ ] 34.2 Add the ASSIGN row renderer
+  - [x] 34.2 Add the ASSIGN row renderer
     - In `src/client/render.ts`, add `renderAssignRow(doc, view)` that builds the text `ASSIGN TO`, an Assignee field and an ASSIGN control with `textContent` and `type` attributes only
     - Verify: `npm run build` succeeds
     - _Requirements: 26.4, 26.9_
 
-  - [ ] 34.3 Show the ASSIGN row and gate it
+  - [x] 34.3 Show the ASSIGN row and gate it
     - In `src/client/app.ts`, show the ASSIGN row for each Task whose `controlsFor` result has the `assign` flag, none otherwise; disable the ASSIGN control while the Assignee field is empty after trimming or the Handle is empty, and re-render when the Handle or the Manager changes
     - Verify: `npm run build` succeeds; the row appears for the Manager on OPEN and CLAIMED Tasks only
     - _Requirements: 11.3, 26.4, 26.5, 26.6, 26.7_
 
-  - [ ] 34.4 Wire the ASSIGN action
+  - [x] 34.4 Wire the ASSIGN action
     - In `src/client/app.ts`, send `POST /api/assigns` with the current Handle, the Task_Id and the Assignee; disable the ASSIGN control while the request is in progress; on acceptance clear that Task's Assignee field; on rejection show the message in the `ERROR` region and keep the typed Assignee
     - Verify: `npm run build` succeeds; a rejected assign shows `ERROR` with the message and keeps the typed name
     - _Requirements: 22.1, 26.8, 26.10, 26.11, 17.9_
 
-  - [ ] 34.5 Style the ASSIGN row
+  - [x] 34.5 Style the ASSIGN row
     - In `public/style.css`, give the Assignee field and the ASSIGN control a touch target of at least 44 px by 44 px and keep the row free of horizontal scroll at 320 px
     - Verify: `npm run build` copies the stylesheet
     - _Requirements: 26.9, 17.8, 17.10_
 
-  - [ ] 34.6 Update the trusted-network notice
+  - [x] 34.6 Update the trusted-network notice
     - In `public/index.html`, extend the notice so it says the board has no login and does not verify names, including the name of the Manager
     - Verify: `npm run build` copies the page
     - _Requirements: 18.2_
@@ -807,13 +807,13 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 5: Client/Server Task-View Consistency**
     - **Validates: Requirements 15.5, 25.1**
 
-- [ ] 35. [Milestone 3] Documentation
-  - [ ] 35.1 Document `GHOST_LINE_MANAGER`
+- [x] 35. [Milestone 3] Documentation
+  - [x] 35.1 Document `GHOST_LINE_MANAGER`
     - In `README.md`, document the variable, that unset means no Manager and ASSIGN disabled, that an empty or invalid value stops startup, that changing or removing it never prevents loading existing `assign` Entries, and that only new assigns are checked against the current Manager
     - Verify: the README contains each statement
     - _Requirements: 21.1, 21.3, 21.4, 21.7_
 
-  - [ ] 35.2 Add the Manager to the trust statements
+  - [x] 35.2 Add the Manager to the trust statements
     - In `README.md`, state that the Manager is a self-entered Handle that Ghost Line does not verify, so any person who enters the Manager_Handle can ASSIGN Tasks, and that this follows the Trusted_LAN assumption with no authentication
     - Verify: the README contains the statement
     - _Requirements: 18.3, 18.6_

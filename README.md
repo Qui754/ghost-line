@@ -38,6 +38,16 @@ Ghost Line is running. Data file: data/ghost-line.jsonl
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on. An integer from 0 to 65535. Port 0 asks the operating system for a free port. Any other value stops startup with an error. |
 | `GHOST_LINE_DATA_FILE` | `data/ghost-line.jsonl` | Path of the data file, relative to the working directory or absolute. |
+| `GHOST_LINE_MANAGER` | unset | The Handle of the Manager, the one person who can ASSIGN Tasks. See [Manager](#manager). |
+
+### Manager
+
+`GHOST_LINE_MANAGER` names the Manager, for example `GHOST_LINE_MANAGER=Maria npm start`.
+
+- When it is unset, there is no Manager and ASSIGN is disabled.
+- When it is set to an empty value, or to a value that is not a valid Handle (empty after trimming, longer than 32 characters, or containing a control character), the server exits with an error that names the variable.
+- Changing or removing it never prevents the server from loading existing `assign` entries from the data file. Replay does not look at the Manager.
+- Only new assigns are checked against the current Manager. An assign already in the data file stays valid even if its author is no longer the Manager.
 
 Examples:
 
@@ -87,6 +97,7 @@ This builds the project and runs the unit and property-based tests.
 
 ## Trust model
 Ghost Line assumes a trusted local network (a Trusted_LAN: the people who can reach the laptop are the people you work with). It has no authentication, so every device that can reach it is allowed to post, claim and resolve.
+- The Manager is a self-entered Handle that Ghost Line does not verify. Any person who enters the Manager_Handle can ASSIGN Tasks. This follows the Trusted_LAN assumption: there is no authentication.
 - The server accepts every post, claim and resolve from any device that can reach it. There is no login, password or token.
 - Any person who enters a Handle is treated as that Handle. Names are not verified. Two people who type the same Handle, ignoring letter case and surrounding spaces, are the same person to the board.
 - The page shows a notice saying the same thing.

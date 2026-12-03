@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fc from "fast-check";
 import {
+  formatAssignLine,
   formatClaimLine,
   formatLocalTime,
   formatPostLine,
   formatResolveLine,
   formatTaskRow,
+  renderAssignLine,
   renderClaimLine,
   renderPostLine,
   renderResolveLine,
@@ -15,7 +17,7 @@ import {
 } from "../client/render.js";
 import type { ElementFactory } from "../client/render.js";
 import type { TaskState, TaskView } from "../shared/tasks.js";
-import type { ClaimUpdate, PostUpdate, ResolveUpdate } from "../shared/types.js";
+import type { AssignUpdate, ClaimUpdate, PostUpdate, ResolveUpdate } from "../shared/types.js";
 
 /**
  * A minimal DOM: just enough of `HTMLElement` for the renderer. Only `textContent` is ever
@@ -85,6 +87,14 @@ const resolveArb: fc.Arbitrary<ResolveUpdate> = fc.record({
   target: seqArb,
   note: freeText,
 });
+const assignArb: fc.Arbitrary<AssignUpdate> = fc.record({
+  seq: seqArb,
+  kind: fc.constant("assign" as const),
+  author: handleArb,
+  at: atArb,
+  target: seqArb,
+  assignee: handleArb,
+});
 const stateArb = fc.constantFrom<TaskState>("open", "claimed", "resolved");
 
 /** A TaskView in each Task_State, with the Owner and Closing_Note present exactly when the state has them. */
@@ -101,23 +111,22 @@ const TIME = /^\d{2}:\d{2}:\d{2}$/;
 
 // Feature: ghost-line, Property 17: Rendering Completeness
 // **Validates: Requirements 1.9, 1.10, 3.3, 16.3, 16.5, 17.1**
-test("Property 17: a post line shows its Sequence_Number, Handle, local time and text, and a Task post also shows its marker and current Task_State", () => {
+test("Property 17: a post line shows its Sequence_Number, Handle, local time and text, and a Task post also shows its marker and no Task_State", () => {
   fc.assert(
-    fc.property(postArb, stateArb, (update, state) => {
-      const element = renderPostLine(doc, update, state);
+    fc.property(postArb, (update) => {
+      const element = renderPostLine(doc, update);
       const shown = textOf(element);
       assert.ok(shown.includes(`#${update.seq}`), `Sequence_Number missing in ${JSON.stringify(shown)}`);
       assert.ok(shown.includes(`${update.author}:`), "Handle missing");
       assert.ok(shown.includes(formatLocalTime(update.at)), "time missing");
       assert.match(formatLocalTime(update.at), TIME);
       assert.ok(shown.includes(update.text), "text missing");
-      if (update.task) {
-        assert.ok(shown.includes("[TASK]"), "Task marker missing");
-        assert.ok(shown.includes(` ${state} `), `Task_State ${state} missing`);
-      } else {
-        assert.ok(!shown.includes("[TASK]"), "a plain post must not carry the Task marker");
-      }
-      assert.equal(shown, formatPostLine(update, state));
+      const expected = [`#${update.seq}`, formatLocalTime(update.at), `${update.author}:`];
+      if (update.task) expected.push("[TASK]");
+      expected.push(update.text);
+      // The line is exactly these parts: a Task post carries the marker and no Task_State.
+      assert.equal(shown, expected.join(" "));
+      assert.equal(shown, formatPostLine(update));
       // The full timestamp is available as a tooltip on the time.
       const timeSpan = (element as unknown as FakeElement).children.find((child) => child.className === "at");
       assert.equal(timeSpan?.attributes.get("title"), update.at);
@@ -128,15 +137,11 @@ test("Property 17: a post line shows its Sequence_Number, Handle, local time and
 
 // Feature: ghost-line, Property 17: Rendering Completeness
 // **Validates: Requirements 1.10, 16.5, 17.1**
-test("Property 17: a claim line shows its Sequence_Number, Handle, local time, CLAIM and the target Task_Id", () => {
+test("Property 17: a claim line reads '<handle> CLAIMED #<id>' with its Sequence_Number and local time", () => {
   fc.assert(
     fc.property(claimArb, (update) => {
       const shown = textOf(renderClaimLine(doc, update));
-      assert.ok(shown.includes(`#${update.seq}`), "Sequence_Number missing");
-      assert.ok(shown.includes(`${update.author}:`), "Handle missing");
-      assert.ok(shown.includes(formatLocalTime(update.at)), "time missing");
-      assert.ok(shown.includes("CLAIM"), "CLAIM label missing");
-      assert.ok(shown.endsWith(`#${update.target}`), "target Task_Id missing");
+      assert.equal(shown, `#${update.seq} ${formatLocalTime(update.at)} ${update.author} CLAIMED #${update.target}`);
       assert.equal(shown, formatClaimLine(update));
     }),
     { numRuns: 200 },
@@ -145,17 +150,31 @@ test("Property 17: a claim line shows its Sequence_Number, Handle, local time, C
 
 // Feature: ghost-line, Property 17: Rendering Completeness
 // **Validates: Requirements 1.10, 16.5, 17.1**
-test("Property 17: a resolve line shows its Sequence_Number, Handle, local time, RESOLVE, the target Task_Id and the Closing_Note", () => {
+test("Property 17: a resolve line reads '<handle> RESOLVED #<id>: <note>' with its Sequence_Number and local time", () => {
   fc.assert(
     fc.property(resolveArb, (update) => {
       const shown = textOf(renderResolveLine(doc, update));
-      assert.ok(shown.includes(`#${update.seq}`), "Sequence_Number missing");
-      assert.ok(shown.includes(`${update.author}:`), "Handle missing");
-      assert.ok(shown.includes(formatLocalTime(update.at)), "time missing");
-      assert.ok(shown.includes("RESOLVE"), "RESOLVE label missing");
-      assert.ok(shown.includes(`#${update.target}`), "target Task_Id missing");
-      assert.ok(shown.endsWith(update.note), "Closing_Note missing");
+      assert.equal(
+        shown,
+        `#${update.seq} ${formatLocalTime(update.at)} ${update.author} RESOLVED #${update.target}: ${update.note}`,
+      );
       assert.equal(shown, formatResolveLine(update));
+    }),
+    { numRuns: 200 },
+  );
+});
+
+// Feature: ghost-line, Property 17: Rendering Completeness
+// **Validates: Requirements 16.3, 16.5**
+test("Property 17: an assign line reads '<manager> ASSIGNED #<id> to <assignee>' with its Sequence_Number and local time", () => {
+  fc.assert(
+    fc.property(assignArb, (update) => {
+      const shown = textOf(renderAssignLine(doc, update));
+      assert.equal(
+        shown,
+        `#${update.seq} ${formatLocalTime(update.at)} ${update.author} ASSIGNED #${update.target} to ${update.assignee}`,
+      );
+      assert.equal(shown, formatAssignLine(update));
     }),
     { numRuns: 200 },
   );
@@ -192,11 +211,12 @@ test("Property 17: a task row shows '#<id> [<STATE>] <text>', then 'posted by <p
 // **Validates: Requirements 1.9, 17.1**
 test("Property 17: markup in a Handle, text or note stays literal text and never becomes an element", () => {
   fc.assert(
-    fc.property(postArb, claimArb, resolveArb, taskViewArb, (post, claim, resolve, view) => {
+    fc.property(postArb, claimArb, resolveArb, assignArb, taskViewArb, (post, claim, resolve, assign, view) => {
       const roots = [
         renderPostLine(doc, post),
         renderClaimLine(doc, claim),
         renderResolveLine(doc, resolve),
+        renderAssignLine(doc, assign),
         renderTaskRow(doc, view),
       ] as unknown as FakeElement[];
       const tags = new Set<string>();
