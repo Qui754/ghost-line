@@ -11,6 +11,7 @@ import {
   renderPostLine,
   renderResolveLine,
   renderTaskRow,
+  taskRowLines,
 } from "../client/render.js";
 import type { ElementFactory } from "../client/render.js";
 import type { TaskState, TaskView } from "../shared/tasks.js";
@@ -162,24 +163,26 @@ test("Property 17: a resolve line shows its Sequence_Number, Handle, local time,
 
 // Feature: ghost-line, Property 17: Rendering Completeness
 // **Validates: Requirements 3.3, 16.3, 17.1**
-test("Property 17: a task row shows the Task_Id, text, posting Handle and Task_State, the Owner only when present and the Closing_Note only when present", () => {
+test("Property 17: a task row shows '#<id> [<STATE>] <text>', then 'posted by <poster>' with the Owner only when present, then the Closing_Note only when present", () => {
   fc.assert(
     fc.property(taskViewArb, (view) => {
-      const shown = textOf(renderTaskRow(doc, view));
-      assert.ok(shown.startsWith(`#${view.taskId} `), "Task_Id missing");
-      assert.ok(shown.includes(` ${view.state} `), "Task_State missing");
-      assert.ok(shown.includes(`${view.author}: ${view.text}`), "posting Handle or text missing");
-      if (view.owner !== undefined) {
-        assert.ok(shown.includes(`owner: ${view.owner}`), `Owner missing in ${JSON.stringify(shown)}`);
-      } else {
-        assert.ok(!shown.includes("owner: "), "no Owner label while the Task is open");
-      }
-      if (view.note !== undefined) {
-        assert.ok(shown.endsWith(`note: ${view.note}`), `Closing_Note missing in ${JSON.stringify(shown)}`);
-      } else {
-        assert.ok(!shown.includes("note: "), "no Closing_Note label before the Task is resolved");
-      }
-      assert.equal(shown, formatTaskRow(view));
+      const STATE = { open: "OPEN", claimed: "CLAIMED", resolved: "RESOLVED" }[view.state];
+      const expected = [`#${view.taskId} [${STATE}] ${view.text}`];
+      expected.push(view.owner === undefined ? `posted by ${view.author}` : `posted by ${view.author} · owner: ${view.owner}`);
+      if (view.note !== undefined) expected.push(`note: ${view.note}`);
+      // The Owner is present exactly when claimed or resolved, the note exactly when resolved.
+      assert.equal(view.owner !== undefined, view.state !== "open");
+      assert.equal(view.note !== undefined, view.state === "resolved");
+
+      // The DOM row has one block per line, and each reads exactly as expected.
+      const row = renderTaskRow(doc, view) as unknown as FakeElement;
+      assert.equal(row.className, "task-row");
+      assert.deepStrictEqual(row.children.map((line) => line.tag), expected.map(() => "div"));
+      assert.deepStrictEqual(row.children.map((line) => line.text()), expected);
+
+      // The plain-text formatter gives the same lines.
+      assert.deepStrictEqual(taskRowLines(view), expected);
+      assert.equal(formatTaskRow(view), expected.join("\n"));
     }),
     { numRuns: 200 },
   );

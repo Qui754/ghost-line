@@ -198,13 +198,34 @@ export function formatResolveLine(update: ResolveUpdate): string {
   return [line.seq, line.time, `${line.handle}:`, line.label, line.target, line.note].join(' ');
 }
 
-/** Plain-text form of a task row: #3 open Ben: <text> | owner: Ana | note: <note>. */
-export function formatTaskRow(view: TaskView): string {
+/** Task_State as shown in a task row: `[OPEN]`, `[CLAIMED]` or `[RESOLVED]`. */
+export function taskStateLabel(state: TaskState): string {
+  return `[${state.toUpperCase()}]`;
+}
+
+/** Separator between the poster and the Owner on the second line of a task row. */
+export const META_SEPARATOR = ' · ';
+
+/**
+ * The lines of a task row, as plain text:
+ *
+ *   #<id> [<STATE>] <text>
+ *   posted by <poster> · owner: <owner>   (owner part only when claimed or resolved)
+ *   note: <closing note>                  (only when resolved)
+ */
+export function taskRowLines(view: TaskView): string[] {
   const row = taskRow(view);
-  const parts = [row.id, row.state, `${row.author}:`, row.text];
-  if (row.owner !== null) parts.push(`owner: ${row.owner}`);
-  if (row.note !== null) parts.push(`note: ${row.note}`);
-  return parts.join(' ');
+  const lines = [`${row.id} ${taskStateLabel(row.state)} ${row.text}`];
+  let meta = `posted by ${row.author}`;
+  if (row.owner !== null) meta += `${META_SEPARATOR}owner: ${row.owner}`;
+  lines.push(meta);
+  if (row.note !== null) lines.push(`note: ${row.note}`);
+  return lines;
+}
+
+/** Plain-text form of a task row: the lines of `taskRowLines`, joined by newlines. */
+export function formatTaskRow(view: TaskView): string {
+  return taskRowLines(view).join('\n');
 }
 
 /** Appends `<span class=className>content</span>` and a separating space to `row`. */
@@ -248,33 +269,52 @@ export function renderResolveLine(doc: ElementFactory, update: ResolveUpdate): H
   return row;
 }
 
+/** Appends a `<span>` with the given class and text to `parent`, with no separator. */
+function appendText(doc: ElementFactory, parent: HTMLElement, className: string, content: string): void {
+  const span = doc.createElement('span');
+  if (className !== '') span.className = className;
+  span.textContent = content;
+  parent.appendChild(span);
+}
+
 /**
- * Build a DOM element for a task-list row: Task_Id, text, posting Handle, Task_State, and the
- * Owner and Closing_Note when present. Controls are added by the caller. `textContent` only.
+ * Build a DOM element for a task-list row, one `<div>` per line of `taskRowLines`:
+ *
+ *   #<id> [<STATE>] <text>
+ *   posted by <poster> · owner: <owner>   (owner part only when claimed or resolved)
+ *   note: <closing note>                  (only when resolved)
+ *
+ * The caller adds the CLAIM or RESOLVE controls after these lines. `textContent` only.
  */
 export function renderTaskRow(doc: ElementFactory, view: TaskView): HTMLElement {
   const row = taskRow(view);
   const el = doc.createElement('div');
   el.className = 'task-row';
-  appendSpan(doc, el, 'seq', row.id);
-  appendSpan(doc, el, 'task-state', row.state);
-  appendSpan(doc, el, 'handle', `${row.author}:`);
-  const text = doc.createElement('span');
-  text.className = 'text';
-  text.textContent = row.text;
-  el.appendChild(text);
+
+  const title = doc.createElement('div');
+  title.className = 'task-title';
+  appendText(doc, title, 'seq', row.id);
+  appendText(doc, title, '', ' ');
+  appendText(doc, title, 'task-state', taskStateLabel(row.state));
+  appendText(doc, title, '', ' ');
+  appendText(doc, title, 'text', row.text);
+  el.appendChild(title);
+
+  const meta = doc.createElement('div');
+  meta.className = 'task-meta';
+  appendText(doc, meta, '', 'posted by ');
+  appendText(doc, meta, 'handle', row.author);
   if (row.owner !== null) {
-    el.appendChild(textSeparator(doc));
-    const owner = doc.createElement('span');
-    owner.className = 'owner';
-    owner.textContent = `owner: ${row.owner}`;
-    el.appendChild(owner);
+    appendText(doc, meta, '', `${META_SEPARATOR}owner: `);
+    appendText(doc, meta, 'owner', row.owner);
   }
+  el.appendChild(meta);
+
   if (row.note !== null) {
-    el.appendChild(textSeparator(doc));
-    const note = doc.createElement('span');
-    note.className = 'note';
-    note.textContent = `note: ${row.note}`;
+    const note = doc.createElement('div');
+    note.className = 'task-note';
+    appendText(doc, note, '', 'note: ');
+    appendText(doc, note, 'note', row.note);
     el.appendChild(note);
   }
   return el;

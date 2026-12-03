@@ -216,14 +216,19 @@ textarea:focus,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-#tasks .seq,
-#tasks .handle,
-#tasks .task-state,
-#tasks .owner {
+/* Line 1: "#<id> [<STATE>] <text>". Lines 2 and 3 (poster, owner, note) are secondary. */
+#tasks .task-title .seq,
+#tasks .task-title .task-state {
   font-weight: bold;
 }
-#tasks .note {
+#tasks .task-meta,
+#tasks .task-note {
   color: var(--dim);
+}
+#tasks .task-meta .handle,
+#tasks .task-meta .owner {
+  color: var(--fg);
+  font-weight: bold;
 }
 #tasks .claim-button,
 #tasks .resolve-button {
