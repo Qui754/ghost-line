@@ -1,5 +1,13 @@
 # Ghost Line
 
+## Try it online
+
+Live demo: https://ghost-line.onrender.com
+
+- The first load can take up to a minute. The free server sleeps when idle.
+- The demo resets when the server sleeps or restarts, because it uses temporary storage. Real use is on a local laptop, see [Run on a LAN](#run-on-a-lan).
+- To try the Manager features, enter the Handle `Manager`. Open a second browser or a private window with another Handle, for example `Ana`, to act as an Engineer. Post a task, ASSIGN it, then RESOLVE it as the Owner.
+
 Ghost Line is a text-mode incident board for a local network. When a site loses its internet uplink but local Wi-Fi still works, one laptop runs Ghost Line and everyone else opens it in a browser. People post updates to a shared, live timeline and can mark an update as a task.
 
 It needs no internet. The server serves every page, script and style itself, and the browser loads no CDN, web font or analytics.
@@ -10,7 +18,7 @@ Ghost Line covers posting updates, the live timeline, catch-up after a refresh o
 
 Node.js 22 or newer (the `engines` field in `package.json`).
 
-## Run it
+## Run on a LAN
 
 ```
 npm install
@@ -104,6 +112,15 @@ Ghost Line assumes a trusted local network (a Trusted_LAN: the people who can re
 - If you deploy Ghost Line on a public free web host, anyone who opens the URL can post, claim and resolve under any Handle.
 
 Non-goals: authentication and per-person authorization. Ghost Line does not check who a person is and does not limit what a given person may do, beyond the rule that only the Owner of a claimed task can resolve it, which compares typed Handles and is not a security control.
+
+## Known limitations / future work
+
+- **No erase.** The timeline is an append-only log by design. A correction is a new post.
+- **No task cancel.** A task ends only by being resolved.
+- **Free-text assignee.** The Manager types the Assignee's name, so a typo creates a new name.
+- **No authentication** beyond a trusted LAN. See the trust model above.
+- **No export yet.** A future version could export the timeline to an ITSM ticket after recovery.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
