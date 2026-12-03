@@ -1,0 +1,468 @@
+{
+  "pbtResults": {
+    "3.4 Write property test for Serialization Round Trip": {
+      "status": "passed",
+      "lastRunTimestamp": 1796270649863
+    },
+    "5.3 Write property test for Sequence Number Integrity": {
+      "status": "passed",
+      "lastRunTimestamp": 1796271336110
+    },
+    "5.4 Write property test for Rejection Leaves State Unchanged": {
+      "status": "passed",
+      "lastRunTimestamp": 1796271447046
+    },
+    "5.7 Write property test for Restart Replay Determinism": {
+      "status": "passed",
+      "lastRunTimestamp": 1796271650085
+    },
+    "5.8 Write property test for Incomplete Tail Recovery": {
+      "status": "passed",
+      "lastRunTimestamp": 1796271796044
+    }
+  },
+  "executionHistory": {
+    "1.1 Initialize the Node.js and TypeScript project skeleton": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796269851058
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270087849
+      }
+    ],
+    "1.2 Add the test harness": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270090525
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270156566
+      }
+    ],
+    "1. [Milestone 1] Project setup": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270156605
+      }
+    ],
+    "2.1 Define the Update data types": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270159142
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270197543
+      }
+    ],
+    "2.2 Implement field validators for Handle, text and Task flag": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270202287
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270284032
+      }
+    ],
+    "2. [Milestone 1] Shared types and validation": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270284103
+      }
+    ],
+    "3.1 Implement `serializeEntry`": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270287833
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270339527
+      }
+    ],
+    "3.2 Implement line-level Entry parsing and schema validation": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270342706
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270435143
+      }
+    ],
+    "3.3 Implement `parseDataFile` with Incomplete_Tail detection": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270437960
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270520298
+      }
+    ],
+    "3.4 Write property test for Serialization Round Trip": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270523047
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270662702
+      }
+    ],
+    "3. [Milestone 1] Data file serialization and parsing": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270662795
+      }
+    ],
+    "4.1 Implement the append writer with flush": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270665725
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270748711
+      }
+    ],
+    "4.2 Implement the startup loader": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270751925
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270812069
+      }
+    ],
+    "4.3 Add Incomplete_Tail truncation and Malformed_Entry failure to the loader": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270815458
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270990742
+      }
+    ],
+    "4. [Milestone 1] Data file I/O": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270990814
+      }
+    ],
+    "5.1 Implement `TimelineStore`": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796270994197
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271110857
+      }
+    ],
+    "5.2 Implement `AppendQueue` for post actions": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271113413
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271227022
+      }
+    ],
+    "5.3 Write property test for Sequence Number Integrity": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271231297
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271347926
+      }
+    ],
+    "5.4 Write property test for Rejection Leaves State Unchanged": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271351118
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271458443
+      }
+    ],
+    "5.6 Implement the core bootstrap": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271461579
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271536946
+      }
+    ],
+    "5.7 Write property test for Restart Replay Determinism": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271543320
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271663729
+      }
+    ],
+    "5.8 Write property test for Incomplete Tail Recovery": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271667506
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271812559
+      }
+    ],
+    "5. [Milestone 1] Timeline store and append queue": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271812610
+      }
+    ],
+    "6.1 Implement the bounded JSON body reader": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271815839
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271904746
+      }
+    ],
+    "6.2 Implement the router with `POST /api/posts`": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796271907865
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272019486
+      }
+    ],
+    "6. [Milestone 1] HTTP server and POST endpoint": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272019567
+      }
+    ],
+    "7.1 Implement `SseHub` stream registration and catch-up": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272022673
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272124013
+      }
+    ],
+    "7.2 Add broadcast, keep-alive and stream cleanup": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272127057
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272220505
+      }
+    ],
+    "7.3 Add `GET /api/events` and wire broadcast to accepted Updates": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272223712
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272337542
+      }
+    ],
+    "7. [Milestone 1] Live delivery over SSE": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272337613
+      }
+    ],
+    "8.1 Implement the static asset server and mount it in the router": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272340923
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272577769
+      }
+    ],
+    "8.2 Create the minimal page `public/index.html`": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272580678
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272616472
+      }
+    ],
+    "8.3 Implement the client Timeline merge function": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272619663
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272681854
+      }
+    ],
+    "8.5 Implement the client SSE wrapper": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796272685148
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796273682049
+      }
+    ],
+    "8.6 Implement the post line renderer": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796273685252
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796273771815
+      }
+    ],
+    "8.7 Implement the client app wiring for posting": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796273774910
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796273982566
+      }
+    ],
+    "8. [Milestone 1] Static assets and minimal browser client": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796273982645
+      }
+    ],
+    "9.1 Implement `main.ts`": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796273985499
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796274139068
+      }
+    ],
+    "9.2 Add the one-command start script": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796274142364
+      },
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796274226060
+      }
+    ],
+    "9. [Milestone 1] Server startup and LAN binding": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796274226148
+      }
+    ],
+    "10. Checkpoint - First runnable slice: live POST over SSE that survives a restart": [
+      {
+        "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796274231552
+      }
+    ]
+  }
+}
