@@ -1,0 +1,154 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import fc from "fast-check";
+import type { PostAction } from "../server/append-queue.js";
+import { createCore } from "../server/core.js";
+import type { Core } from "../server/core.js";
+import { serializeEntry } from "../server/data-file.js";
+import type { Update } from "../shared/types.js";
+
+const word = fc
+  .array(fc.constantFrom("a", "B", "7", "é", "日", "😀"), { minLength: 1, maxLength: 10 })
+  .map((parts) => parts.join(""));
+
+const validActionArb: fc.Arbitrary<PostAction> = fc
+  .tuple(
+    word,
+    fc.array(word, { minLength: 1, maxLength: 4 }),
+    fc.constantFrom<boolean | undefined>(true, false, undefined),
+    fc.constantFrom<unknown>(undefined, 1, 99, -2, Number.NaN),
+  )
+  .map(([author, words, task, seq]) => {
+    const action: PostAction = { kind: "post", author, text: words.join(" "), seq };
+    if (task !== undefined) {
+      action.task = task;
+    }
+    return action;
+  });
+
+const badNonString = fc.constantFrom<unknown>(undefined, null, 42, true, {}, ["a"]);
+
+/** A post with one field replaced by an invalid value; the server must reject it. */
+type Invalid = { field: "author" | "text" | "task"; value: unknown };
+const invalidFieldArb: fc.Arbitrary<Invalid> = fc.oneof(
+  badNonString.map((value): Invalid => ({ field: "author", value })),
+  fc.constantFrom("", "   ", "\t\n").map((value): Invalid => ({ field: "author", value })),
+  fc.integer({ min: 33, max: 60 }).map((n): Invalid => ({ field: "author", value: "a".repeat(n) })),
+  badNonString.map((value): Invalid => ({ field: "text", value })),
+  fc.constantFrom("", "  ", "\n\t ").map((value): Invalid => ({ field: "text", value })),
+  fc.integer({ min: 501, max: 520 }).map((n): Invalid => ({ field: "text", value: "😀".repeat(n) })),
+  fc.constantFrom<unknown>("yes", 1, 0, null, {}).map((value): Invalid => ({ field: "task", value })),
+);
+
+const invalidActionArb: fc.Arbitrary<PostAction> = fc.tuple(validActionArb, invalidFieldArb).map(([base, invalid]) => {
+  const action: PostAction = { ...base };
+  action[invalid.field] = invalid.value;
+  return action;
+});
+
+/** One submission and whether the server must accept it. */
+interface Submission {
+  action: PostAction;
+  valid: boolean;
+}
+const submissionArb: fc.Arbitrary<Submission> = fc.oneof(
+  { weight: 3, arbitrary: validActionArb.map((action): Submission => ({ action, valid: true })) },
+  { weight: 1, arbitrary: invalidActionArb.map((action): Submission => ({ action, valid: false })) },
+);
+
+/** Posts made between restarts. The server restarts before the first segment and after every segment. */
+const segmentsArb = fc.array(fc.array(submissionArb, { maxLength: 5 }), { minLength: 1, maxLength: 4 });
+
+/** Reads the Data_File as UTF-8. */
+const readText = (path: string): Promise<string> => readFile(path, "utf8");
+
+// Feature: ghost-line, Property 7: Restart Replay Determinism
+// **Validates: Requirements 5.3, 5.4, 7.4**
+test("Property 7: restarting on the same Data_File reproduces the Timeline and continues the series at N+1, across repeated restarts", async () => {
+  await fc.assert(
+    fc.asyncProperty(segmentsArb, validActionArb, async (segments, finalPost) => {
+      const dir = await mkdtemp(join(tmpdir(), "ghost-line-restart-"));
+      try {
+        const path = join(dir, "ghost-line.jsonl");
+        const warnings: string[] = [];
+        let tick = 0;
+        // Each Update gets a distinct `at`, so replay must also preserve timestamps.
+        const now = (): Date => new Date(Date.UTC(2025, 0, 31, 12, 0, 0) + (tick += 1) * 1000);
+        const start = (): Promise<Core> => createCore({ dataFilePath: path, warn: (m) => void warnings.push(m), now });
+
+        const accepted: Update[] = [];
+        let core: Core = await start();
+        assert.deepStrictEqual(core.store.current(), []);
+        assert.equal(core.store.nextSeq, 1);
+
+        for (const segment of segments) {
+          for (const submission of segment) {
+            const result = await core.queue.enqueue(submission.action);
+            assert.equal(result.ok, submission.valid, JSON.stringify(submission.action));
+            if (result.ok) {
+              accepted.push(result.update);
+            }
+          }
+          const before: readonly Update[] = core.store.current();
+          const nextSeqBefore: number = core.store.nextSeq;
+          assert.deepStrictEqual(before, accepted);
+          assert.equal(nextSeqBefore, accepted.length + 1);
+
+          // Restart: rebuild the core from the same file.
+          core = await start();
+          assert.deepStrictEqual(core.store.current(), before, "the Timeline changed across a restart");
+          assert.deepStrictEqual(core.store.current(), accepted);
+          assert.equal(core.store.nextSeq, nextSeqBefore, "the next seq must be N + 1 after a restart");
+        }
+
+        // The next accepted post after the last restart continues the series.
+        const nextSeq = accepted.length + 1;
+        const result = await core.queue.enqueue(finalPost);
+        assert.ok(result.ok, "a valid post after a restart is accepted");
+        assert.equal(result.update.seq, nextSeq);
+        accepted.push(result.update);
+
+        // One more restart still shows everything accepted so far, and the file holds exactly those Entries.
+        core = await start();
+        assert.deepStrictEqual(core.store.current(), accepted);
+        assert.equal(core.store.nextSeq, accepted.length + 1);
+        assert.equal(await readText(path), accepted.map((update) => serializeEntry(update)).join(""));
+        assert.deepStrictEqual(warnings, [], "a clean file must not produce startup warnings");
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }),
+    { numRuns: 100 },
+  );
+});
+
+// Feature: ghost-line, Property 7: Restart Replay Determinism
+// **Validates: Requirements 5.3, 5.4, 7.4**
+test("Property 7: restart replay keeps the Timeline and assigns N+1 (fixed example)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ghost-line-restart-"));
+  try {
+    const path = join(dir, "nested", "ghost-line.jsonl");
+    const first = await createCore({ dataFilePath: path });
+    assert.equal(first.store.nextSeq, 1);
+    const a = await first.queue.enqueue({ kind: "post", author: "Ana", text: "one", task: true });
+    const rejected = await first.queue.enqueue({ kind: "post", author: "", text: "bad" });
+    const b = await first.queue.enqueue({ kind: "post", author: "Ben", text: "two" });
+    assert.ok(a.ok && b.ok && !rejected.ok);
+
+    const second = await createCore({ dataFilePath: path });
+    assert.deepStrictEqual(second.store.current(), [a.update, b.update]);
+    assert.equal(second.store.nextSeq, 3);
+    const c = await second.queue.enqueue({ kind: "post", author: "Ana", text: "three", seq: 1 });
+    assert.ok(c.ok);
+    assert.equal(c.update.seq, 3);
+
+    const third = await createCore({ dataFilePath: path });
+    assert.deepStrictEqual(third.store.current(), [a.update, b.update, c.update]);
+    assert.equal(third.store.nextSeq, 4);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

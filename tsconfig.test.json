@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "composite": true,
+    "declaration": true,
+    "rootDir": "test",
+    "outDir": "dist/test",
+    "tsBuildInfoFile": "dist/.tsbuildinfo-test",
+    // Tests are compiled to dist/test and import compiled code with "../server/x.js"
+    // and "../shared/x.js", the same way it is laid out in dist. rootDirs lets
+    // TypeScript resolve those paths to src/server and src/shared while type checking.
+    "rootDirs": [".", "src"]
+  },
+  "include": ["test/**/*.ts"],
+  "references": [{ "path": "./tsconfig.json" }]
+}

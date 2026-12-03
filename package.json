@@ -1,0 +1,18 @@
+{
+  "name": "ghost-line",
+  "version": "1.0.0",
+  "description": "Text-mode incident board that keeps working on a LAN without internet.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b tsconfig.json tsconfig.test.json && tsc -p tsconfig.client.json && node scripts/copy-public.mjs",
+    "start": "npm run build && node dist/server/main.js",
+    "test": "npm run build && node --test \"dist/test/**/*.test.js\""
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2"
+  }
+}

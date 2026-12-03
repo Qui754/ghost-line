@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghost Line</title>
+</head>
+<body>
+  <header>
+    <h1>Ghost Line</h1>
+    <p>Connection: <span id="connection" role="status" aria-live="polite">connecting</span></p>
+  </header>
+
+  <main>
+    <form id="post-form" autocomplete="off">
+      <p>
+        <label for="handle">Handle</label>
+        <input id="handle" name="handle" type="text" autocomplete="off">
+      </p>
+      <p>
+        <label for="text">Update</label>
+        <input id="text" name="text" type="text" autocomplete="off">
+      </p>
+      <p>
+        <input id="task" name="task" type="checkbox">
+        <label for="task">Task</label>
+      </p>
+      <p>
+        <button id="post-button" type="submit">POST</button>
+      </p>
+    </form>
+
+    <div id="error" role="alert" aria-live="assertive"></div>
+
+    <section aria-label="Timeline">
+      <h2>Timeline</h2>
+      <div id="timeline" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/client/app.js"></script>
+</body>
+</html>
