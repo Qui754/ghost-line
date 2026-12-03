@@ -392,7 +392,7 @@ export function summaryLine(views: readonly TaskView[]): string {
 }
 
 /**
- * Builds the ASSIGN row of one Task: the text `ASSIGN TO`, an Assignee field and an ASSIGN
+ * Builds the ASSIGN row of one Task: the text `ASSIGN #<id> TO`, an Assignee field and an ASSIGN
  * control (Requirements 26.4, 26.9). Only `textContent` and attributes are set, so no
  * server-supplied text is parsed as markup. The caller adds the listeners.
  */
@@ -401,7 +401,7 @@ export function renderAssignRow(doc: Document, view: TaskView): HTMLFormElement 
   form.className = 'assign-form';
   form.autocomplete = 'off';
   const label = doc.createElement('label');
-  label.textContent = 'ASSIGN TO';
+  label.textContent = `ASSIGN #${view.taskId} TO`;
   const field = doc.createElement('input');
   field.type = 'text';
   field.className = 'assignee-field';

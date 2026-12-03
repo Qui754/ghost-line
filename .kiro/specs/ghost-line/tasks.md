@@ -818,7 +818,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Verify: the README contains the statement
     - _Requirements: 18.3, 18.6_
 
-- [ ] 36. Final checkpoint - Milestone 3 complete
+- [x] 36. Final checkpoint - Milestone 3 complete
   - Ensure all tests pass, ask the user if questions arise.
   - Verify on the real network with the Manager and two Engineers (three browsers, for example `Maria` as Manager and `Ana` and `Ben` as Engineers):
     - Start with `GHOST_LINE_MANAGER=Maria npm start`; the startup line shows the Manager, and each browser shows `Maria` as the Manager

@@ -265,7 +265,12 @@ export function startApp(
    * are disabled while the request is in progress (Requirement 17.7). A rejection, such as
    * `already claimed by <Owner>`, goes to the ERROR region (Requirements 13.7, 13.8).
    */
-  async function submitTaskAction(url: string, taskId: number, fields: Record<string, unknown>): Promise<boolean> {
+  async function submitTaskAction(
+    url: string,
+    taskId: number,
+    fields: Record<string, unknown>,
+    onAccepted?: () => void,
+  ): Promise<boolean> {
     if (pendingTasks.has(taskId) || handleStore.isEmpty()) return false;
     showError('');
     pendingTasks.add(taskId);
@@ -288,6 +293,9 @@ export function startApp(
         showError(errorMessageFrom(response.status, bodyText));
         return false;
       }
+      // Clear the typed draft before the list is rebuilt, so the re-render, re-sort included,
+      // does not put the old text back into the field (Requirement 26.10).
+      onAccepted?.();
       const update = updateFrom(bodyText);
       if (update !== null) accept(update);
       return true;
@@ -370,8 +378,8 @@ export function startApp(
     form.addEventListener('submit', (event: Event) => {
       event.preventDefault();
       if (button.disabled) return;
-      void submitTaskAction('/api/assigns', view.taskId, { assignee: field.value }).then((accepted) => {
-        if (accepted) assigneeDrafts.delete(view.taskId);
+      void submitTaskAction('/api/assigns', view.taskId, { assignee: field.value }, () => {
+        assigneeDrafts.delete(view.taskId);
       });
     });
     return form;
