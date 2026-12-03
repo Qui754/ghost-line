@@ -163,6 +163,18 @@ textarea:focus,
   outline-offset: 2px;
 }
 
+/* ---- Handle prompt: shown while the Handle is empty; the text carries the meaning. ---- */
+
+#handle-prompt {
+  padding: 8px 12px;
+  border: 2px dashed var(--fg);
+  font-weight: bold;
+}
+
+#handle-prompt::before {
+  content: "[!] ";
+}
+
 /* ---- Error region: distinct frame and an ERROR label, shown only while it has text. ---- */
 
 #error:empty {

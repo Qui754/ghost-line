@@ -1,4 +1,4 @@
-import type { ActionResult, PostUpdate, Update } from '../shared/types.js';
+import type { ActionResult, ClaimUpdate, PostUpdate, Update } from '../shared/types.js';
 import { validateHandle, validateTaskFlag, validateText } from '../shared/validation.js';
 import type { EntryWriter } from './data-file-io.js';
 import type { TimelineStore } from './timeline-store.js';
@@ -18,8 +18,18 @@ export interface PostAction {
   seq?: unknown;
 }
 
-/** Actions the queue accepts. Claim and resolve are added by later tasks. */
-export type PendingAction = PostAction;
+/**
+ * A claim as received from a Browser_Client. Both fields are untrusted. `target`
+ * is the Task_Id: the Sequence_Number of the Post_Update to claim.
+ */
+export interface ClaimAction {
+  kind: 'claim';
+  author: unknown;
+  target: unknown;
+}
+
+/** Actions the queue accepts. Resolve is added by a later task. */
+export type PendingAction = PostAction | ClaimAction;
 
 /** Called once for each accepted Update, after the Timeline holds it (the SSE broadcast hook). */
 export type AcceptedListener = (update: Update) => void;
@@ -37,6 +47,15 @@ export interface AppendQueueOptions {
 
 /** The `error` of a rejection caused by a failed Data_File write. The router maps it to a 5xx. */
 export const WRITE_FAILURE_MESSAGE = 'The update could not be saved to the Data_File; nothing was changed';
+
+/** Start of the rejection for a claim on a claimed Task; the Owner's Handle follows. */
+export const ALREADY_CLAIMED_PREFIX = 'already claimed by ';
+
+/** Rejection text for a Task_Id that is not a Sequence_Number in the Timeline. */
+function unknownTaskMessage(target: unknown): string {
+  const shown = typeof target === 'number' && Number.isFinite(target) ? ` ${target}` : '';
+  return `Task_Id${shown} is unknown: it must be the Sequence_Number of an existing Task`;
+}
 
 /**
  * Single-writer critical section for every action. Actions run strictly one at
@@ -74,7 +93,12 @@ export class AppendQueue {
 
   private async run(action: PendingAction): Promise<ActionResult<Update>> {
     try {
-      return await this.runPost(action);
+      switch (action.kind) {
+        case 'post':
+          return await this.runPost(action);
+        case 'claim':
+          return await this.runClaim(action);
+      }
     } catch (error) {
       // Unexpected failure before the store changed (for example a bad clock).
       console.error('AppendQueue: unexpected error', error);
@@ -113,6 +137,63 @@ export class AppendQueue {
       return { ok: false, error: WRITE_FAILURE_MESSAGE };
     }
 
+    return this.commit(update);
+  }
+
+  /**
+   * Decides a claim against the current Timeline. This runs inside the critical
+   * section, so an earlier claim for the same Task is already stored and the
+   * later claim sees the Task as `claimed` (Requirements 13.1 to 13.3).
+   */
+  private async runClaim(action: ClaimAction): Promise<ActionResult<Update>> {
+    const author = validateHandle(action.author);
+    if (!author.ok) {
+      return { ok: false, error: author.error };
+    }
+
+    const target = action.target;
+    // Seq 1..nextSeq-1 are all stored, so any other value names no Update.
+    if (
+      typeof target !== 'number' ||
+      !Number.isSafeInteger(target) ||
+      target < 1 ||
+      target >= this.store.nextSeq
+    ) {
+      return { ok: false, error: unknownTaskMessage(target) };
+    }
+
+    const view = this.store.taskView(target);
+    if (view === undefined) {
+      return { ok: false, error: `Update ${target} is not a Task` };
+    }
+    if (view.state === 'resolved') {
+      return { ok: false, error: `Task ${target} is already resolved` };
+    }
+    if (view.state === 'claimed') {
+      // The Owner as stored; this also covers a repeat claim by the Owner (Requirement 13.5).
+      return { ok: false, error: `${ALREADY_CLAIMED_PREFIX}${view.owner ?? ''}` };
+    }
+
+    const update: ClaimUpdate = {
+      seq: this.store.nextSeq,
+      kind: 'claim',
+      author: author.value,
+      target,
+      at: this.now().toISOString(),
+    };
+
+    try {
+      await this.writer.append(update);
+    } catch (error) {
+      console.error('AppendQueue: Data_File write failed', error);
+      return { ok: false, error: WRITE_FAILURE_MESSAGE };
+    }
+
+    return this.commit(update);
+  }
+
+  /** Stores a flushed Update and announces it. Shared by every action kind. */
+  private commit(update: Update): ActionResult<Update> {
     // The queue is the only appender, so nextSeq still equals update.seq here.
     this.store.append(update);
     this.notify(update);

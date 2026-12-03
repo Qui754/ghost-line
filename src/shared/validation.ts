@@ -2,13 +2,20 @@ import type { ValidationResult } from './types.js';
 
 export const HANDLE_MAX_CODE_POINTS = 32;
 export const TEXT_MAX_CODE_POINTS = 500;
+export const CLOSING_NOTE_MAX_CODE_POINTS = 280;
 
 const HANDLE_RULES =
   `Handle must be 1 to ${HANDLE_MAX_CODE_POINTS} characters after trimming and must not contain control characters`;
 const TEXT_RULES = `Update text must be 1 to ${TEXT_MAX_CODE_POINTS} characters after trimming`;
+const CLOSING_NOTE_RULES = `Closing_Note must be 1 to ${CLOSING_NOTE_MAX_CODE_POINTS} characters after trimming`;
 const TASK_FLAG_RULES = 'Task flag must be true or false';
 
 const CONTROL_CHARACTER = /\p{Cc}/u;
+
+/** Replace each run of whitespace with one space. Shared by validateHandle and handleKey. */
+function collapseWhitespace(value: string): string {
+  return value.replace(/\s+/gu, ' ');
+}
 
 /** Length in Unicode code points (not UTF-16 code units). */
 function codePointLength(value: string): number {
@@ -33,7 +40,7 @@ export function validateHandle(raw: unknown): ValidationResult<string> {
   if (CONTROL_CHARACTER.test(trimmed)) {
     return { ok: false, error: `${HANDLE_RULES} (contains a control character)` };
   }
-  const collapsed = trimmed.replace(/\s+/gu, ' ');
+  const collapsed = collapseWhitespace(trimmed);
   const length = codePointLength(collapsed);
   if (length === 0) {
     return { ok: false, error: `${HANDLE_RULES} (Handle is empty)` };
@@ -42,6 +49,16 @@ export function validateHandle(raw: unknown): ValidationResult<string> {
     return { ok: false, error: `${HANDLE_RULES} (Handle is ${length} characters)` };
   }
   return { ok: true, value: collapsed };
+}
+
+/**
+ * Comparison form of a Handle: trimmed, whitespace runs collapsed, Unicode NFC,
+ * lower-cased. Two Handles denote the same person when their keys are equal.
+ * A final NFC pass keeps the result idempotent for the rare characters whose
+ * lower-case mapping is not NFC-stable.
+ */
+export function handleKey(handle: string): string {
+  return collapseWhitespace(handle.trim()).normalize('NFC').toLowerCase().normalize('NFC');
 }
 
 /** Validate update text: trimmed, 1 to 500 code points. Inner whitespace is kept. */
@@ -56,6 +73,22 @@ export function validateText(raw: unknown): ValidationResult<string> {
   }
   if (length > TEXT_MAX_CODE_POINTS) {
     return { ok: false, error: `${TEXT_RULES} (text is ${length} characters)` };
+  }
+  return { ok: true, value: trimmed };
+}
+
+/** Validate a Closing_Note: trimmed, 1 to 280 code points. Inner whitespace is kept. */
+export function validateClosingNote(raw: unknown): ValidationResult<string> {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: `${CLOSING_NOTE_RULES} (note must be a string)` };
+  }
+  const trimmed = raw.trim();
+  const length = codePointLength(trimmed);
+  if (length === 0) {
+    return { ok: false, error: `${CLOSING_NOTE_RULES} (note is empty)` };
+  }
+  if (length > CLOSING_NOTE_MAX_CODE_POINTS) {
+    return { ok: false, error: `${CLOSING_NOTE_RULES} (note is ${length} characters)` };
   }
   return { ok: true, value: trimmed };
 }

@@ -1,3 +1,5 @@
+import { deriveTaskView } from '../shared/tasks.js';
+import type { TaskView } from '../shared/tasks.js';
 import type { Update } from '../shared/types.js';
 
 /**
@@ -12,6 +14,10 @@ export class TimelineStore {
   /** Ascending by seq. Index 0 holds seq 1. */
   private readonly entries: Update[] = [];
   private nextSeqValue = 1;
+  /** Per Task: its Post_Update and the claim/resolve Entries that target it. */
+  private readonly taskEntries = new Map<number, Update[]>();
+  /** Derived views, one per Task. Recomputed by `deriveTaskView`, never edited. */
+  private readonly taskViews = new Map<number, TaskView>();
 
   /**
    * @param initial Entries loaded from the Data_File, with seq 1..N in order.
@@ -39,8 +45,45 @@ export class TimelineStore {
         `Cannot append seq ${update.seq}: expected seq ${this.nextSeqValue}`,
       );
     }
-    this.entries.push(Object.freeze({ ...update }) as Update);
+    const stored = Object.freeze({ ...update }) as Update;
+    this.entries.push(stored);
     this.nextSeqValue += 1;
+    this.indexTasks(stored);
+  }
+
+  /**
+   * The derived view of Task `taskId`, or undefined when `taskId` is not a
+   * Post_Update with `task: true`. Returns a fresh frozen copy, so callers
+   * cannot alter the index.
+   */
+  taskView(taskId: number): TaskView | undefined {
+    const view = this.taskViews.get(taskId);
+    return view === undefined ? undefined : Object.freeze({ ...view });
+  }
+
+  /**
+   * Keeps the Task index current after `stored` was appended. Only the Task an
+   * Update concerns is re-derived, from the Entries that concern that Task. The
+   * rules stay in `deriveTaskView`; other Entries cannot change its result.
+   */
+  private indexTasks(stored: Update): void {
+    let taskId: number;
+    if (stored.kind === 'post') {
+      if (!stored.task) return;
+      taskId = stored.seq;
+      this.taskEntries.set(taskId, []);
+    } else {
+      taskId = stored.target;
+    }
+
+    const relevant = this.taskEntries.get(taskId);
+    if (relevant === undefined) return; // claim or resolve of a non-Task
+    relevant.push(stored);
+
+    const view = deriveTaskView(relevant, taskId);
+    if (view !== undefined) {
+      this.taskViews.set(taskId, view);
+    }
   }
 
   /** Every Update in ascending seq order, as a new array. */

@@ -543,6 +543,123 @@
         "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
         "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
         "timestamp": 1796279038474
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279534802
+      }
+    ],
+    "15.1 Implement `handleKey`": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279592376
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279698132
+      }
+    ],
+    "16.1 Implement `deriveTaskView`": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279710980
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279785865
+      }
+    ],
+    "15.4 Implement client Handle storage and control gating": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279790332
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279940329
+      }
+    ],
+    "15. [Milestone 2] Handle identity": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279940413
+      }
+    ],
+    "16.3 Add the Task index to `TimelineStore`": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279943813
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280007067
+      }
+    ],
+    "16. [Milestone 2] Task state derived from the Timeline": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280007150
+      }
+    ],
+    "18.1 Implement `validateClosingNote`": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280013043
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280093453
+      }
+    ],
+    "17.1 Add claim handling to `AppendQueue`": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280099212
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280252961
+      }
+    ],
+    "19.1 Add semantic replay checks to `parseDataFile`": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280258863
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280355876
+      }
+    ],
+    "19. [Milestone 2] Replay rules for claim and resolve": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280355941
+      }
+    ],
+    "17.2 Write property test for Claim Decision Correctness and Single Ownership": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796280361034
       }
     ]
   }

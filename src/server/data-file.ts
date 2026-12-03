@@ -1,5 +1,7 @@
+import { deriveTaskView } from '../shared/tasks.js';
+import type { TaskView } from '../shared/tasks.js';
 import type { Update, ValidationResult } from '../shared/types.js';
-import { validateHandle, validateText } from '../shared/validation.js';
+import { validateClosingNote, validateHandle, validateText } from '../shared/validation.js';
 
 /**
  * Serializes one Update as one Data_File Entry: a single-line JSON object
@@ -50,8 +52,6 @@ export function serializeEntry(update: Update): string {
 const POST_FIELDS = ['at', 'author', 'kind', 'seq', 'task', 'text'];
 const CLAIM_FIELDS = ['at', 'author', 'kind', 'seq', 'target'];
 const RESOLVE_FIELDS = ['at', 'author', 'kind', 'note', 'seq', 'target'];
-
-const CLOSING_NOTE_MAX_CODE_POINTS = 280;
 
 /** `YYYY-MM-DDTHH:mm:ss` with optional fraction, always UTC (`Z`). */
 const ISO_UTC_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/;
@@ -195,39 +195,16 @@ function validateEntryValue(parsed: unknown): ValidationResult<Update> {
         return { ok: false, error: 'field "target" must be a positive integer' };
       }
       const note = record['note'];
-      const noteError = checkClosingNote(note);
-      if (noteError !== undefined) {
-        return { ok: false, error: `field "note": ${noteError}` };
+      const validNote = validateClosingNote(note);
+      if (!validNote.ok) {
+        return { ok: false, error: `field "note": ${validNote.error}` };
       }
-      return { ok: true, value: { seq, kind: 'resolve', author: handle.value, target, note: note as string, at } };
+      if (validNote.value !== note) {
+        return { ok: false, error: 'field "note" must not have leading or trailing whitespace' };
+      }
+      return { ok: true, value: { seq, kind: 'resolve', author: handle.value, target, note: validNote.value, at } };
     }
   }
-}
-
-/**
- * Closing_Note rule (1 to 280 code points, already trimmed). Task 18.1 adds
- * `validateClosingNote` to the shared validators; until then the stored note is
- * checked here.
- */
-function checkClosingNote(note: unknown): string | undefined {
-  const rules = `Closing_Note must be 1 to ${CLOSING_NOTE_MAX_CODE_POINTS} characters after trimming`;
-  if (typeof note !== 'string') {
-    return `${rules} (note must be a string)`;
-  }
-  if (note.trim() !== note) {
-    return `${rules} (must not have leading or trailing whitespace)`;
-  }
-  let length = 0;
-  for (const _ of note) {
-    length += 1;
-  }
-  if (length === 0) {
-    return `${rules} (note is empty)`;
-  }
-  if (length > CLOSING_NOTE_MAX_CODE_POINTS) {
-    return `${rules} (note is ${length} characters)`;
-  }
-  return undefined;
 }
 
 /**
@@ -249,6 +226,71 @@ export type ParseDataFileResult =
   | { entries: Update[]; incompleteTail?: IncompleteTail }
   | { malformed: { lineNumber: number; reason: string } };
 
+/** Per Task seen so far: its Post_Update and the claim/resolve Entries that target it, and the derived view. */
+interface ReplayTask {
+  entries: Update[];
+  view: TaskView;
+}
+
+/**
+ * Applies the Claim and Resolve rules to one Entry during replay (Requirements
+ * 15.4, 15.6). Returns the reason when the Entry violates a rule, or undefined
+ * when it is acceptable. `tasks` is updated for a Task post and for an accepted
+ * claim or resolve.
+ *
+ * The rules live in `deriveTaskView`. The live queue never writes a claim or
+ * resolve that `deriveTaskView` would ignore, so an Entry that leaves the
+ * Task's view unchanged is a violation. The checks before the fold only choose
+ * the wording of the reason. Only the Task an Entry concerns is re-derived, as
+ * in `TimelineStore`, so replay stays linear in the file size.
+ */
+function replayEntry(tasks: Map<number, ReplayTask>, entry: Update): string | undefined {
+  if (entry.kind === 'post') {
+    if (entry.task) {
+      const post = [entry];
+      const view = deriveTaskView(post, entry.seq);
+      if (view !== undefined) {
+        tasks.set(entry.seq, { entries: post, view });
+      }
+    }
+    return undefined;
+  }
+
+  const verb = entry.kind;
+  const target = entry.target;
+  if (target >= entry.seq) {
+    return `${verb} targets Update ${target}, which does not precede it; a Task_Id must be the seq of an earlier Task`;
+  }
+  const task = tasks.get(target);
+  if (task === undefined) {
+    return `${verb} targets Update ${target}, which is not a Task`;
+  }
+
+  const before = task.view;
+  task.entries.push(entry);
+  const after = deriveTaskView(task.entries, target);
+  if (after !== undefined && (after.claimSeq !== before.claimSeq || after.resolveSeq !== before.resolveSeq)) {
+    task.view = after;
+    return undefined;
+  }
+
+  // The fold ignored the Entry. Drop it so the Task keeps its last valid state.
+  task.entries.pop();
+  if (entry.kind === 'claim') {
+    return before.state === 'claimed'
+      ? `second claim for Task ${target}, which is already claimed by "${before.owner ?? ''}"`
+      : `claim for Task ${target}, which is already resolved`;
+  }
+  switch (before.state) {
+    case 'open':
+      return `resolve for Task ${target}, which is not claimed`;
+    case 'resolved':
+      return `resolve for Task ${target}, which is already resolved`;
+    default:
+      return `resolve by "${entry.author}" for Task ${target}, whose Handle_Key differs from the Owner "${before.owner ?? ''}"`;
+  }
+}
+
 /**
  * Parses the whole Data_File text into Updates in file order (Requirements 6.5
  * to 6.7).
@@ -262,7 +304,13 @@ export type ParseDataFileResult =
  *   is reported as `incompleteTail` apart from the complete Entries
  *   (Requirements 5.9, 6.7).
  *
- * The Claim and Resolve replay rules are not applied here (added in task 19.1).
+ * - After schema and seq checks, each Entry is folded through `deriveTaskView`.
+ *   A second claim for a Task, a claim or resolve that targets a non-Task, a
+ *   resolve whose Handle_Key differs from the Owner and a resolve on an
+ *   unclaimed Task are `malformed` with the line number (Requirements 15.4,
+ *   15.6). A truncated claim or resolve line is an Incomplete_Tail like any
+ *   other Entry (Requirement 16.6).
+ *
  * Empty text yields no entries and no tail.
  */
 export function parseDataFile(text: string): ParseDataFileResult {
@@ -277,6 +325,7 @@ export function parseDataFile(text: string): ParseDataFileResult {
   }
 
   const entries: Update[] = [];
+  const tasks = new Map<number, ReplayTask>();
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] as string;
     const lineNumber = index + 1;
@@ -310,6 +359,10 @@ export function parseDataFile(text: string): ParseDataFileResult {
           reason: `field "seq" must continue the series 1, 2, 3, ...; expected ${expectedSeq} but found ${entry.value.seq}`,
         },
       };
+    }
+    const violation = replayEntry(tasks, entry.value);
+    if (violation !== undefined) {
+      return { malformed: { lineNumber, reason: violation } };
     }
     entries.push(entry.value);
   }

@@ -301,14 +301,14 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - In `README.md`, document the one-command start, the LAN URL, the environment variables, free-host deployment from the same code, and that persistence on a free web host may not survive a redeploy or restart with the staff laptop as the reference case
     - _Requirements: 9.4, 9.5, 9.6_
 
-- [-] 14. Checkpoint - Milestone 1 complete
+- [x] 14. Checkpoint - Milestone 1 complete
   - Ensure all tests pass, ask the user if questions arise.
   - Confirm that Requirements 1 to 10 are covered before starting Milestone 2.
 
 ### Milestone 2
 
-- [ ] 15. [Milestone 2] Handle identity
-  - [ ] 15.1 Implement `handleKey`
+- [x] 15. [Milestone 2] Handle identity
+  - [x] 15.1 Implement `handleKey`
     - In `src/shared/validation.ts`, implement `handleKey(handle)`: trim, collapse whitespace runs, NFC-normalize, lower-case
     - Verify: `npm run build` succeeds
     - _Requirements: 11.5, 11.6, 11.7_
@@ -323,14 +323,14 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 13: Handle_Key Equivalence**
     - **Validates: Requirements 11.5, 11.7**
 
-  - [ ] 15.4 Implement client Handle storage and control gating
+  - [x] 15.4 Implement client Handle storage and control gating
     - In `src/client/handle.ts`, read and write the Handle in `localStorage`, fill the Handle field on load, use the new Handle for later actions on change, and expose whether the trimmed Handle is empty
     - In `src/client/app.ts`, disable the post control and show a prompt to enter a Handle while it is empty (claim and resolve gating is added in task 22.5)
     - Verify: `npm run build` succeeds
     - _Requirements: 11.1, 11.2, 11.3, 11.4_
 
-- [ ] 16. [Milestone 2] Task state derived from the Timeline
-  - [ ] 16.1 Implement `deriveTaskView`
+- [x] 16. [Milestone 2] Task state derived from the Timeline
+  - [x] 16.1 Implement `deriveTaskView`
     - In `src/shared/tasks.ts`, define `TaskView` and implement `deriveTaskView(entries, taskId)` as a pure fold: `open`, then the first accepted claim gives `claimed` with Owner, then the first accepted resolve gives `resolved` with Closing_Note
     - Use `handleKey` for Owner comparisons
     - Verify: `npm run build` succeeds
@@ -341,14 +341,14 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - **Property 16: Task State Transition Legality**
     - **Validates: Requirements 15.1, 15.3**
 
-  - [ ] 16.3 Add the Task index to `TimelineStore`
+  - [x] 16.3 Add the Task index to `TimelineStore`
     - In `src/server/timeline-store.ts`, maintain a `Map<number, TaskView>` updated on `append` using `deriveTaskView`, and add `taskView(taskId)`
     - No Task_State is stored anywhere except as a derivation
     - Verify: `npm run build` succeeds and existing tests still pass
     - _Requirements: 15.1, 15.2_
 
 - [ ] 17. [Milestone 2] Claim a Task
-  - [ ] 17.1 Add claim handling to `AppendQueue`
+  - [x] 17.1 Add claim handling to `AppendQueue`
     - In `src/server/append-queue.ts`, handle `{kind:'claim', author, target}` inside the same critical section, re-deriving the Task from the current store
     - Accept only when the target is an open Task
     - Reject with messages for: unknown Task_Id, not a Task, already resolved, `already claimed by <Owner>` (including a claim by the current Owner), and invalid Handle
@@ -356,7 +356,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Verify: `npm run build` succeeds
     - _Requirements: 12.1, 12.2, 12.4, 12.5, 12.6, 12.7, 12.8, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6, 16.1, 16.2_
 
-  - [ ] 17.2 Write property test for Claim Decision Correctness and Single Ownership
+  - [-] 17.2 Write property test for Claim Decision Correctness and Single Ownership
     - File: `test/claim.property.test.ts`; at least 100 runs; in-memory writer
     - **Property 14: Claim Decision Correctness and Single Ownership**
     - Generate posts with and without the Task flag, and claims from several Handles including case and whitespace variants, in concurrent interleavings
@@ -369,7 +369,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - _Requirements: 12.1, 12.3, 16.3_
 
 - [ ] 18. [Milestone 2] Resolve a Task
-  - [ ] 18.1 Implement `validateClosingNote`
+  - [x] 18.1 Implement `validateClosingNote`
     - In `src/shared/validation.ts`, trim and require 1 to 280 code points; the error names the 280-character limit
     - Verify: `npm run build` succeeds
     - _Requirements: 14.4_
@@ -397,8 +397,8 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Verify: `npm run build` succeeds
     - _Requirements: 14.1, 14.3, 16.3_
 
-- [ ] 19. [Milestone 2] Replay rules for claim and resolve
-  - [ ] 19.1 Add semantic replay checks to `parseDataFile`
+- [x] 19. [Milestone 2] Replay rules for claim and resolve
+  - [x] 19.1 Add semantic replay checks to `parseDataFile`
     - In `src/server/data-file.ts`, fold each Entry through `deriveTaskView` during parsing and report `malformed` with line number and reason for: a second claim for one Task, a claim or resolve targeting a non-Task, a resolve whose Handle_Key differs from the Owner, and a resolve on an unclaimed Task
     - Incomplete_Tail handling stays unchanged for `claim` and `resolve` Entries
     - Verify: `npm run build` succeeds and existing tests still pass

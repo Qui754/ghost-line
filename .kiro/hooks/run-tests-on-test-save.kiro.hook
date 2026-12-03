@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Run tests on test file save",
+  "description": "When a file in test/ is saved, run npm test and report any failures.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["test/**/*.ts"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "A test file in test/ was just saved. Run `npm test` in the project root. If every test passes, reply with one line giving the pass and fail counts. If any test fails, report for each failure: the test name, the test file, the assertion or error message, and the fast-check counterexample and seed if one is shown. Do not change any files and do not try to fix the failures. Only report them."
+  }
+}

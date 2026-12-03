@@ -1,4 +1,6 @@
 ﻿import type { Update } from '../shared/types.js';
+import { bindHandleField, createHandleStore } from './handle.js';
+import type { StorageResolver } from './handle.js';
 import { renderPostLine } from './render.js';
 import { SseClient } from './sse-client.js';
 import { mergeUpdate } from './timeline.js';
@@ -54,7 +56,12 @@ function updateFrom(bodyText: string): Update | null {
  * or in the reply to this browser's own POST, goes through `mergeUpdate`, so it is
  * placed in `seq` order and a repeat is discarded (Requirements 3.4, 3.6).
  */
-export function startApp(doc: Document, fetchFn: FetchLike, createSse = (opts: ConstructorParameters<typeof SseClient>[0]) => new SseClient(opts)): SseClient {
+export function startApp(
+  doc: Document,
+  fetchFn: FetchLike,
+  createSse = (opts: ConstructorParameters<typeof SseClient>[0]) => new SseClient(opts),
+  resolveStorage?: StorageResolver,
+): SseClient {
   const form = requireElement<HTMLFormElement>(doc, 'post-form');
   const handleInput = requireElement<HTMLInputElement>(doc, 'handle');
   const textInput = requireElement<HTMLInputElement>(doc, 'text');
@@ -64,9 +71,25 @@ export function startApp(doc: Document, fetchFn: FetchLike, createSse = (opts: C
   const connection = requireElement<HTMLElement>(doc, 'connection');
   const errorBox = requireElement<HTMLElement>(doc, 'error');
   const emptyNote = requireElement<HTMLElement>(doc, 'timeline-empty');
+  const handlePrompt = requireElement<HTMLElement>(doc, 'handle-prompt');
 
   let display: Update[] = [];
   let inFlight = false;
+
+  const handleStore = createHandleStore(resolveStorage);
+
+  /**
+   * The post control is enabled only while no post is in flight and the Handle is not empty
+   * after trimming; the prompt to enter a Handle shows exactly while it is empty
+   * (Requirement 11.3). Claim and resolve controls are gated the same way when they exist.
+   */
+  const syncHandleGate = (): void => {
+    const missing = handleStore.isEmpty();
+    button.disabled = inFlight || missing;
+    handlePrompt.hidden = !missing;
+  };
+  bindHandleField(handleInput, handleStore, syncHandleGate);
+  syncHandleGate();
 
   /** The "Timeline empty" note is visible exactly while the displayed Timeline has no Update. */
   const syncEmptyNote = (): void => {
@@ -130,18 +153,18 @@ export function startApp(doc: Document, fetchFn: FetchLike, createSse = (opts: C
 
   form.addEventListener('submit', (event: Event) => {
     event.preventDefault();
-    if (inFlight) return;
+    if (inFlight || handleStore.isEmpty()) return;
     inFlight = true;
-    button.disabled = true;
+    syncHandleGate();
     void submitPost().finally(() => {
       inFlight = false;
-      button.disabled = false;
+      syncHandleGate();
     });
   });
 
   async function submitPost(): Promise<void> {
     const body = JSON.stringify({
-      author: handleInput.value,
+      author: handleStore.get(),
       text: textInput.value,
       task: taskInput.checked,
     });
