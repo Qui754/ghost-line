@@ -1,4 +1,4 @@
-import type { ClaimUpdate, PostUpdate, ResolveUpdate } from '../shared/types.js';
+import type { AssignUpdate, ClaimUpdate, PostUpdate, ResolveUpdate } from '../shared/types.js';
 import type { TaskState, TaskView } from '../shared/tasks.js';
 
 /**
@@ -266,6 +266,24 @@ export function renderResolveLine(doc: ElementFactory, update: ResolveUpdate): H
   note.className = 'note';
   note.textContent = line.note;
   row.appendChild(note);
+  return row;
+}
+
+/**
+ * Build a DOM element for an assign line. Minimal placeholder; tasks 26.1, 33.3 and
+ * 33.4 replace it with the final behavior. `textContent` only.
+ */
+export function renderAssignLine(doc: ElementFactory, update: AssignUpdate): HTMLElement {
+  const row = doc.createElement('div');
+  appendSpan(doc, row, 'seq', `#${update.seq}`);
+  appendSpan(doc, row, 'at', formatLocalTime(update.at), update.at);
+  appendSpan(doc, row, 'handle', `${update.author}:`);
+  appendSpan(doc, row, 'action', 'ASSIGN');
+  appendSpan(doc, row, 'target', `#${update.target}`);
+  const assignee = doc.createElement('span');
+  assignee.className = 'assignee';
+  assignee.textContent = update.assignee;
+  row.appendChild(assignee);
   return row;
 }
 

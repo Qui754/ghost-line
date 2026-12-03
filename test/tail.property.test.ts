@@ -10,7 +10,9 @@ import { StartupError } from "../server/data-file-io.js";
 import { parseDataFile, serializeEntry } from "../server/data-file.js";
 import type { PostUpdate, Update } from "../shared/types.js";
 import { deriveTaskView } from "../shared/tasks.js";
-import { runScript, scriptArb, taskSnapshot } from "./support/actions.js";
+import type { Step } from "./support/actions.js";
+import { assignScriptArb, managerArb, runScript, scriptArb, someManagerArb, taskSnapshot } from "./support/actions.js";
+
 
 // Pieces include 2, 3 and 4 byte UTF-8 characters, so a cut can fall inside a code point.
 const word = fc
@@ -271,4 +273,87 @@ test("Property 8: a Data_File with claim and resolve Entries cut inside its fina
     }),
     { numRuns: 100 },
   );
+});
+/** An assign by the Manager of the first Task, sent last so that it can be the Entry that gets cut. */
+const finalAssign: Step = {
+  type: "assign",
+  as: "manager",
+  person: { index: 0, mode: "as-is", left: "", right: "" },
+  badAuthor: undefined,
+  target: { type: "task", index: 0 },
+  assignee: { index: 3, mode: "as-is", left: "", right: "" },
+  badAssignee: undefined,
+};
+
+// Feature: ghost-line, Property 8: Incomplete Tail Recovery
+// **Validates: Requirements 16.6, 20.6**
+test("Property 8: a Data_File with assign Entries cut inside its final Entry, including an assign, recovers the Task_State and Owner derived from the preceding complete Entries", async () => {
+  const seen = { cutAssign: 0, assigns: 0 };
+  await fc.assert(
+    fc.asyncProperty(
+      someManagerArb,
+      assignScriptArb(10),
+      fc.boolean(),
+      cutArb,
+      assignScriptArb(6),
+      managerArb,
+      async (manager, script, endWithAssign, cut, laterScript, restartManager) => {
+        const dir = await mkdtemp(join(tmpdir(), "ghost-line-tail-assign-"));
+        try {
+          const path = join(dir, "ghost-line.jsonl");
+          let tick = 0;
+          const now = (): Date => new Date(Date.UTC(2025, 0, 31, 12, 0, 0) + (tick += 1) * 1000);
+          // Build a valid file of posts, claims, assigns and resolves through the real queue.
+          const writer = await createCore({ dataFilePath: path, warn: () => undefined, now, manager });
+          await runScript(writer, endWithAssign ? [...script, finalAssign] : script, manager);
+          const entries = [...writer.store.current()];
+          assert.ok(entries.length >= 1, "the script starts with an accepted Task post");
+          seen.assigns += entries.filter((entry) => entry.kind === "assign").length;
+          if (entries[entries.length - 1]?.kind === "assign") seen.cutAssign += 1;
+
+          const lines = entries.map((entry) => Buffer.from(serializeEntry(entry), "utf8"));
+          const preceding = entries.slice(0, -1);
+          const precedingBytes = Buffer.concat(lines.slice(0, -1));
+          const last = lines[lines.length - 1] as Buffer;
+          const kept = keptFromLast(cut, last.length);
+          assert.ok(kept >= 1 && kept < last.length);
+          await writeFile(path, Buffer.concat([precedingBytes, last.subarray(0, kept)]));
+
+          const warnings: string[] = [];
+          const start = (m: typeof manager | null): Promise<Core> =>
+            createCore({ dataFilePath: path, warn: (w) => void warnings.push(w), now, manager: m });
+          let core = await start(restartManager);
+          assert.equal(warnings.length, 1, `expected one warning, got ${JSON.stringify(warnings)}`);
+          assert.match(warnings[0] as string, new RegExp(`\\bline ${entries.length}\\b.*?\\b${kept} bytes\\b`));
+          assert.deepStrictEqual(core.store.current(), preceding);
+          assert.equal(core.store.nextSeq, entries.length);
+          assert.ok((await readFile(path)).equals(precedingBytes), "the file must hold exactly the preceding Entries");
+
+          // Task_State and Owner after startup equal those derived from the preceding complete Entries.
+          for (const entry of preceding) {
+            if (entry.kind === "post" && entry.task) {
+              const derived = deriveTaskView(preceding, entry.seq);
+              assert.deepStrictEqual(core.store.taskView(entry.seq), derived);
+              assert.equal(core.store.taskView(entry.seq)?.owner, derived?.owner);
+            }
+          }
+
+          // The series continues under the restart Manager, and a further restart keeps the Timeline and Task views.
+          await runScript(core, laterScript, restartManager);
+          const timeline = core.store.current();
+          const tasks = taskSnapshot(core.store);
+          assert.deepStrictEqual(timeline.map((update) => update.seq), timeline.map((_, index) => index + 1));
+          const warningCount = warnings.length;
+          core = await start(manager);
+          assert.equal(warnings.length, warningCount, "the recovered file must not warn again");
+          assert.deepStrictEqual(core.store.current(), timeline);
+          assert.deepStrictEqual(taskSnapshot(core.store), tasks);
+        } finally {
+          await rm(dir, { recursive: true, force: true });
+        }
+      },
+    ),
+    { numRuns: 100 },
+  );
+  assert.ok(seen.assigns > 0 && seen.cutAssign > 0, `the generator must cover assigns and a cut assign: ${JSON.stringify(seen)}`);
 });

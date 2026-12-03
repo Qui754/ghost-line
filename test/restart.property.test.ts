@@ -10,7 +10,8 @@ import type { Core } from "../server/core.js";
 import { serializeEntry } from "../server/data-file.js";
 import type { Update } from "../shared/types.js";
 import { deriveTaskView } from "../shared/tasks.js";
-import { runScript, scriptArb, taskSnapshot } from "./support/actions.js";
+import type { ManagerConfig } from "../server/manager.js";
+import { assignScriptArb, managerArb, runScript, scriptArb, someManagerArb, taskSnapshot } from "./support/actions.js";
 
 const word = fc
   .array(fc.constantFrom("a", "B", "7", "é", "日", "😀"), { minLength: 1, maxLength: 10 })
@@ -195,4 +196,59 @@ test("Property 7: restarts with claims and resolves reproduce the Timeline and t
     }),
     { numRuns: 100 },
   );
+});
+// Feature: ghost-line, Property 7: Restart Replay Determinism
+// **Validates: Requirements 15.4, 20.6, 24.6, 28.7**
+test("Property 7: restarts with assigns reproduce the Timeline and the Task_State, Owner and Closing_Note of every Task, with the same Manager, no Manager or a different Manager", async () => {
+  const seen = { assign: 0, same: 0, none: 0, other: 0 };
+  const segmentArb = fc.record({
+    script: assignScriptArb(10),
+    /** The Manager of the server that starts after this segment. */
+    next: fc.constantFrom<"same" | "none" | "other">("same", "none", "other"),
+    other: someManagerArb,
+  });
+  await fc.assert(
+    fc.asyncProperty(managerArb, fc.array(segmentArb, { minLength: 1, maxLength: 4 }), async (first, segments) => {
+      const dir = await mkdtemp(join(tmpdir(), "ghost-line-restart-assign-"));
+      try {
+        const path = join(dir, "ghost-line.jsonl");
+        const warnings: string[] = [];
+        let tick = 0;
+        const now = (): Date => new Date(Date.UTC(2025, 0, 31, 12, 0, 0) + (tick += 1) * 1000);
+        const start = (manager: ManagerConfig | null): Promise<Core> =>
+          createCore({ dataFilePath: path, warn: (m) => void warnings.push(m), now, manager });
+        let manager = first;
+        let core = await start(manager);
+        let accepted = 0;
+        for (const { script, next, other } of segments) {
+          const outcomes = await runScript(core, script, manager);
+          accepted += outcomes.filter((outcome) => outcome.result.ok).length;
+          seen.assign += outcomes.filter((outcome) => outcome.result.ok && outcome.result.update.kind === "assign").length;
+          const timelineBefore = core.store.current();
+          const tasksBefore = taskSnapshot(core.store);
+          const nextSeqBefore = core.store.nextSeq;
+          assert.equal(nextSeqBefore, accepted + 1);
+
+          // Restart on the same Data_File, with the same Manager, none, or a different one.
+          manager = next === "same" ? manager : next === "none" ? null : other;
+          seen[next] += 1;
+          core = await start(manager);
+          assert.equal(core.manager, manager);
+          assert.deepStrictEqual(core.store.current(), timelineBefore, "the Timeline changed across a restart");
+          assert.deepStrictEqual(taskSnapshot(core.store), tasksBefore, "a Task_State, Owner or Closing_Note changed across a restart");
+          assert.equal(core.store.nextSeq, nextSeqBefore);
+          for (const update of core.store.current()) {
+            if (update.kind === "post" && update.task) {
+              assert.deepStrictEqual(core.store.taskView(update.seq), deriveTaskView(core.store.current(), update.seq));
+            }
+          }
+        }
+        assert.deepStrictEqual(warnings, [], "a clean file must not produce startup warnings");
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }),
+    { numRuns: 100 },
+  );
+  assert.ok(seen.assign > 0 && seen.same > 0 && seen.none > 0 && seen.other > 0, `the generator must cover every restart: ${JSON.stringify(seen)}`);
 });

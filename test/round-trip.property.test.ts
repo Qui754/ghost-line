@@ -4,7 +4,7 @@ import fc from "fast-check";
 import { AppendQueue } from "../server/append-queue.js";
 import { parseDataFile, parseEntry, serializeEntry } from "../server/data-file.js";
 import { TimelineStore } from "../server/timeline-store.js";
-import type { ClaimUpdate, PostUpdate, ResolveUpdate, Update } from "../shared/types.js";
+import type { AssignUpdate, ClaimUpdate, PostUpdate, ResolveUpdate, Update } from "../shared/types.js";
 import { validateHandle, validateText } from "../shared/validation.js";
 import { runScript, scriptArb } from "./support/actions.js";
 
@@ -107,8 +107,120 @@ const resolveArb: fc.Arbitrary<ResolveUpdate> = fc.record(
   { noNullPrototype: true },
 );
 
+/**
+ * An Assignee exactly as validateHandle(raw, 'Assignee') stores it. The raw input is padded
+ * with newlines, tabs, carriage returns and U+2028 (all trimmed away) and may hold U+2028,
+ * U+2029 and no-break spaces between words (each run collapses to one space). A newline or
+ * tab inside the name is a control character, so the Assignee rules reject it. The stored
+ * Assignee therefore never holds them, while quotes, backslashes, non-ASCII and emoji stay.
+ */
+const assigneePadArb: fc.Arbitrary<string> = fc
+  .array(fc.constantFrom(...TEXT_ONLY_SEGMENTS), { maxLength: 3 })
+  .map((parts) => parts.join(""));
+const assigneeArb: fc.Arbitrary<string> = fc
+  .tuple(assigneePadArb, rawString(["\u2028", "\u2029", "\u00a0"]), assigneePadArb)
+  .map(([left, core, right]) => validateHandle(`${left}${core}${right}`, "Assignee"))
+  .filter((result) => result.ok)
+  .map((result) => (result.ok ? result.value : ""));
+
+const assignArb: fc.Arbitrary<AssignUpdate> = fc.record(
+  {
+    seq: seqArb,
+    kind: fc.constant("assign" as const),
+    author: handleArb,
+    target: seqArb,
+    assignee: assigneeArb,
+    at: atArb,
+  },
+  { noNullPrototype: true },
+);
+
 /** A single Entry of any Kind. */
-const updateArb: fc.Arbitrary<Update> = fc.oneof(postArb(seqArb), claimArb, resolveArb);
+const updateArb: fc.Arbitrary<Update> = fc.oneof(postArb(seqArb), claimArb, resolveArb, assignArb);
+
+/** One generated step of a whole-sequence script. `kind` is a request, see buildSequence. */
+interface SequenceStep {
+  kind: "post" | "claim" | "resolve" | "assign";
+  /** Selects among the Tasks that the request may target. */
+  pick: number;
+  author: string;
+  text: string;
+  task: boolean;
+  note: string;
+  assignee: string;
+  at: string;
+}
+
+const sequenceStepArb: fc.Arbitrary<SequenceStep> = fc.record({
+  kind: fc.constantFrom("post", "post", "claim", "resolve", "assign", "assign"),
+  pick: fc.nat(1000),
+  author: handleArb,
+  text: textArb,
+  task: fc.constantFrom(true, true, false),
+  note: noteArb,
+  assignee: assigneeArb,
+  at: atArb,
+});
+
+/**
+ * Builds a Data_File sequence that is valid under the structural rules of Requirements 15 and
+ * 24 (criteria 1 to 3): seq runs 1..N, a claim targets an open Task, an assign targets an
+ * earlier Task that is not resolved at that point (open or claimed, so it may re-assign), and
+ * a resolve targets a claimed Task and is written by its current Owner (the latest claimer or
+ * Assignee). A step whose request has no valid target becomes a Task post.
+ */
+function buildSequence(steps: readonly SequenceStep[]): Update[] {
+  const updates: Update[] = [];
+  const tasks = new Map<number, { state: "open" | "claimed" | "resolved"; owner?: string }>();
+  const taskIdsIn = (...states: Array<"open" | "claimed">): number[] =>
+    [...tasks].filter(([, task]) => (states as string[]).includes(task.state)).map(([id]) => id);
+
+  for (const step of steps) {
+    const seq = updates.length + 1;
+    const open = taskIdsIn("open");
+    const claimed = taskIdsIn("claimed");
+    const assignable = taskIdsIn("open", "claimed");
+    const choose = (ids: number[]): number => ids[step.pick % ids.length] as number;
+
+    if (step.kind === "claim" && open.length > 0) {
+      const target = choose(open);
+      updates.push({ seq, kind: "claim", author: step.author, target, at: step.at });
+      tasks.set(target, { state: "claimed", owner: step.author });
+    } else if (step.kind === "assign" && assignable.length > 0) {
+      const target = choose(assignable);
+      updates.push({ seq, kind: "assign", author: step.author, target, assignee: step.assignee, at: step.at });
+      tasks.set(target, { state: "claimed", owner: step.assignee });
+    } else if (step.kind === "resolve" && claimed.length > 0) {
+      const target = choose(claimed);
+      const owner = tasks.get(target)?.owner as string;
+      updates.push({ seq, kind: "resolve", author: owner, target, note: step.note, at: step.at });
+      tasks.set(target, { state: "resolved", owner });
+    } else {
+      updates.push({ seq, kind: "post", author: step.author, text: step.text, task: step.task, at: step.at });
+      if (step.task) tasks.set(seq, { state: "open" });
+    }
+  }
+  return updates;
+}
+
+const mixedSequenceArb: fc.Arbitrary<Update[]> = fc
+  .array(sequenceStepArb, { maxLength: 30 })
+  .map((steps) => buildSequence(steps));
+
+/** Independent check of the structure that buildSequence promises (Requirement 24, criteria 1 to 3). */
+function assertAssignStructure(updates: readonly Update[]): void {
+  const flags = new Map<number, { task: boolean; resolved: boolean }>();
+  updates.forEach((update, index) => {
+    assert.equal(update.seq, index + 1);
+    if (update.kind === "post") flags.set(update.seq, { task: update.task, resolved: false });
+    if (update.kind === "post") return;
+    const target = flags.get(update.target);
+    assert.ok(target !== undefined && update.target < update.seq, `Entry ${update.seq} targets an earlier Update`);
+    assert.ok(target.task, `Entry ${update.seq} targets a Task`);
+    if (update.kind === "assign") assert.ok(!target.resolved, `assign ${update.seq} targets an unresolved Task`);
+    if (update.kind === "resolve") target.resolved = true;
+  });
+}
 
 /** Posts with seq 1..N, the shape of a valid Data_File that needs no replay rules. */
 const postSequenceArb: fc.Arbitrary<PostUpdate[]> = fc
@@ -122,7 +234,7 @@ function parseOk(line: string): Update {
 }
 
 // Feature: ghost-line, Property 10: Serialization Round Trip
-// **Validates: Requirements 6.1, 6.2, 6.3, 6.4, 6.5, 6.7, 6.8, 6.9, 6.10**
+// **Validates: Requirements 6.1, 6.2, 6.3, 6.4, 6.5, 6.7, 6.8, 6.9, 6.10, 6.11, 20.6**
 test("Property 10: a single Entry of any Kind survives serialize and parse, and re-serializes identically", () => {
   fc.assert(
     fc.property(updateArb, (update) => {
@@ -209,3 +321,120 @@ test("Property 10: a whole valid Data_File with claims and resolves round-trips 
   );
   assert.ok(withClaim > 0 && withResolve > 0, `the generator must cover claims (${withClaim}) and resolves (${withResolve})`);
 });
+
+// Feature: ghost-line, Property 10: Serialization Round Trip
+// **Validates: Requirements 6.8, 6.9, 6.10, 6.11, 20.6**
+test("Property 10: an assign Entry survives serialize and parse with the six fields, on one line", () => {
+  fc.assert(
+    fc.property(assignArb, (update) => {
+      const line = serializeEntry(update);
+      assert.ok(line.endsWith("\n"));
+      const body = line.slice(0, -1);
+      assert.ok(!/[\n\r\u2028\u2029]/.test(body), "Entry must be a single line");
+      assert.deepStrictEqual(Object.keys(JSON.parse(body) as object), ["seq", "kind", "author", "target", "assignee", "at"]);
+
+      const parsed = parseOk(body);
+      assert.deepStrictEqual(parsed, update);
+      assert.equal(serializeEntry(parsed), line);
+    }),
+    { numRuns: 200 },
+  );
+});
+
+// Feature: ghost-line, Property 10: Serialization Round Trip
+// **Validates: Requirements 6.8, 6.9, 6.10, 6.11, 20.6**
+test("Property 10: an assign Entry whose Assignee has quotes, backslashes, non-ASCII and emoji round-trips (fixed example)", () => {
+  const update: Update = {
+    seq: 7,
+    kind: "assign",
+    author: 'Mgr "the \\ Boss" ñ',
+    target: 3,
+    assignee: 'Zoë "Z" \\ 日本語 😀 👩‍👩‍👧 \\n',
+    at: "2025-01-31T12:00:00.000Z",
+  };
+  const line = serializeEntry(update);
+  assert.ok(!/[\n\r\u2028\u2029]/.test(line.slice(0, -1)));
+  assert.deepStrictEqual(parseOk(line.slice(0, -1)), update);
+});
+
+// Feature: ghost-line, Property 10: Serialization Round Trip
+// **Validates: Requirements 6.11, 24.3**
+test("Property 10: an assign Entry whose Assignee holds a newline, tab, U+2028 or U+2029 is not a valid Entry", () => {
+  // The escapes appear in the file as \n, \t, \u2028 and \u2029. A Handle cannot hold a control
+  // character, and a U+2028 or U+2029 would be stored as a plain space, so the Entry is malformed.
+  for (const assignee of ["Ana\nLee", "Ana\tLee", "Ana\u2028Lee", "Ana\u2029Lee"]) {
+    const line = serializeEntry({
+      seq: 2,
+      kind: "assign",
+      author: "Mgr",
+      target: 1,
+      assignee,
+      at: "2025-01-31T12:00:00.000Z",
+    });
+    assert.ok(!/[\n\r\u2028\u2029]/.test(line.slice(0, -1)), "even a malformed Entry stays on one line");
+    assert.equal(parseEntry(line.slice(0, -1)).ok, false, `Assignee ${JSON.stringify(assignee)} must be rejected`);
+  }
+});
+
+/** Serialization of a whole sequence, checked without the replay rules: one line per Entry. */
+function assertLinesRoundTrip(updates: readonly Update[]): string {
+  const text = updates.map((update) => serializeEntry(update)).join("");
+  const lines = text.split("\n");
+  assert.equal(lines.pop(), "", "the text ends with one newline");
+  assert.equal(lines.length, updates.length, "one line per Entry");
+  lines.forEach((line, index) => {
+    assert.ok(!/[\r\u2028\u2029]/.test(line), "every Entry is a single line");
+    assert.deepStrictEqual(parseOk(line), updates[index]);
+  });
+  return text;
+}
+
+// Feature: ghost-line, Property 10: Serialization Round Trip
+// **Validates: Requirements 6.8, 6.9, 6.10, 6.11, 20.6**
+test("Property 10: every Entry of a generated sequence with assigns round-trips line by line", () => {
+  let withAssign = 0;
+  let withReassign = 0;
+  let withResolveAfterAssign = 0;
+  fc.assert(
+    fc.property(mixedSequenceArb, (updates) => {
+      assertAssignStructure(updates);
+      assertLinesRoundTrip(updates);
+
+      const assigned = new Set<number>();
+      for (const update of updates) {
+        if (update.kind === "assign") {
+          if (assigned.has(update.target)) withReassign += 1;
+          assigned.add(update.target);
+        } else if (update.kind === "resolve" && assigned.has(update.target)) {
+          withResolveAfterAssign += 1;
+        }
+      }
+      if (assigned.size > 0) withAssign += 1;
+    }),
+    { numRuns: 150 },
+  );
+  assert.ok(
+    withAssign > 0 && withReassign > 0 && withResolveAfterAssign > 0,
+    `the generator must cover assigns (${withAssign}), re-assigns (${withReassign}) and resolves after an assign (${withResolveAfterAssign})`,
+  );
+});
+
+// Feature: ghost-line, Property 10: Serialization Round Trip
+// **Validates: Requirements 6.8, 6.9, 6.10, 6.11, 20.6**
+test(
+  "Property 10: a whole valid Data_File with posts, claims, assigns and resolves round-trips through parseDataFile with no Incomplete_Tail",
+  () => {
+    fc.assert(
+      fc.property(mixedSequenceArb, (updates) => {
+        const text = assertLinesRoundTrip(updates);
+        const result = parseDataFile(text);
+
+        assert.ok("entries" in result, "malformed" in result ? `malformed: ${result.malformed.reason}` : "");
+        assert.equal(result.incompleteTail, undefined);
+        assert.deepStrictEqual(result.entries, updates);
+        assert.equal(result.entries.map((entry) => serializeEntry(entry)).join(""), text);
+      }),
+      { numRuns: 150 },
+    );
+  },
+);

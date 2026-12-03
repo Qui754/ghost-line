@@ -5,7 +5,8 @@ import { validateClosingNote, validateHandle, validateText } from '../shared/val
 
 /**
  * Serializes one Update as one Data_File Entry: a single-line JSON object
- * followed by exactly one "\n" (Requirements 6.1 to 6.4, 6.10).
+ * followed by exactly one "\n" (Requirements 6.1 to 6.4, 6.10, 6.11).
+ * An `assign` Entry has the fields seq, kind, author, target, assignee, at.
  *
  * Only the fields defined for the Update's Kind are written, in a fixed order,
  * so extra properties on the input never reach the file.
@@ -42,6 +43,16 @@ export function serializeEntry(update: Update): string {
         at: update.at,
       };
       break;
+    case 'assign':
+      entry = {
+        seq: update.seq,
+        kind: update.kind,
+        author: update.author,
+        target: update.target,
+        assignee: update.assignee,
+        at: update.at,
+      };
+      break;
   }
   // JSON.stringify escapes "\n" and "\r" but writes U+2028 and U+2029 raw.
   // Escape them so no line-separator character appears inside the Entry.
@@ -52,6 +63,7 @@ export function serializeEntry(update: Update): string {
 const POST_FIELDS = ['at', 'author', 'kind', 'seq', 'task', 'text'];
 const CLAIM_FIELDS = ['at', 'author', 'kind', 'seq', 'target'];
 const RESOLVE_FIELDS = ['at', 'author', 'kind', 'note', 'seq', 'target'];
+const ASSIGN_FIELDS = ['assignee', 'at', 'author', 'kind', 'seq', 'target'];
 
 /** `YYYY-MM-DDTHH:mm:ss` with optional fraction, always UTC (`Z`). */
 const ISO_UTC_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/;
@@ -137,8 +149,11 @@ function validateEntryValue(parsed: unknown): ValidationResult<Update> {
     case 'resolve':
       expectedFields = RESOLVE_FIELDS;
       break;
+    case 'assign':
+      expectedFields = ASSIGN_FIELDS;
+      break;
     default:
-      return { ok: false, error: 'field "kind" must be one of "post", "claim" or "resolve"' };
+      return { ok: false, error: 'field "kind" must be one of "post", "claim", "resolve" or "assign"' };
   }
   if (!sameFieldSet(record, expectedFields)) {
     return {
@@ -189,6 +204,26 @@ function validateEntryValue(parsed: unknown): ValidationResult<Update> {
       }
       return { ok: true, value: { seq, kind, author: handle.value, target, at } };
     }
+    case 'assign': {
+      const target = record['target'];
+      if (!isPositiveInteger(target)) {
+        return { ok: false, error: 'field "target" must be a positive integer' };
+      }
+      // The author is validated as a Handle above and is not compared with any
+      // Manager: replay takes no Manager input (Requirement 24.4).
+      const assignee = record['assignee'];
+      const validAssignee = validateHandle(assignee, 'Assignee');
+      if (!validAssignee.ok) {
+        return { ok: false, error: `field "assignee": ${validAssignee.error}` };
+      }
+      if (validAssignee.value !== assignee) {
+        return {
+          ok: false,
+          error: 'field "assignee" must be trimmed with each whitespace run collapsed to one space',
+        };
+      }
+      return { ok: true, value: { seq, kind, author: handle.value, target, assignee: validAssignee.value, at } };
+    }
     default: {
       const target = record['target'];
       if (!isPositiveInteger(target)) {
@@ -233,8 +268,10 @@ interface ReplayTask {
 }
 
 /**
- * Applies the Claim and Resolve rules to one Entry during replay (Requirements
- * 15.4, 15.6). Returns the reason when the Entry violates a rule, or undefined
+ * Applies the Claim, Resolve and Assign rules to one Entry during replay
+ * (Requirements 15.4, 15.6, 24.1 to 24.3, 25.4). An assign is checked
+ * structurally only: the Manager is never consulted (Requirement 24.4).
+ * Returns the reason when the Entry violates a rule, or undefined
  * when it is acceptable. `tasks` is updated for a Task post and for an accepted
  * claim or resolve.
  *
@@ -269,7 +306,7 @@ function replayEntry(tasks: Map<number, ReplayTask>, entry: Update): string | un
   const before = task.view;
   task.entries.push(entry);
   const after = deriveTaskView(task.entries, target);
-  if (after !== undefined && (after.claimSeq !== before.claimSeq || after.resolveSeq !== before.resolveSeq)) {
+  if (after !== undefined && (after.ownerSeq !== before.ownerSeq || after.resolveSeq !== before.resolveSeq)) {
     task.view = after;
     return undefined;
   }
@@ -280,6 +317,9 @@ function replayEntry(tasks: Map<number, ReplayTask>, entry: Update): string | un
     return before.state === 'claimed'
       ? `second claim for Task ${target}, which is already claimed by "${before.owner ?? ''}"`
       : `claim for Task ${target}, which is already resolved`;
+  }
+  if (entry.kind === 'assign') {
+    return `assign for Task ${target}, which is already resolved`;
   }
   switch (before.state) {
     case 'open':

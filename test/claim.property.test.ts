@@ -8,6 +8,10 @@ import type { EntryWriter } from "../server/data-file-io.js";
 import { TimelineStore } from "../server/timeline-store.js";
 import { deriveTaskView } from "../shared/tasks.js";
 import type { ActionResult, Update } from "../shared/types.js";
+import { handleKey } from "../shared/validation.js";
+import { assignScriptArb, managerArb, runScript, runSubmitters, submittersArb as mixedSubmittersArb } from "./support/actions.js";
+import { memoryTarget, scheduleArb } from "./support/memory.js";
+import { assertViewsMatch, verifyAgainstOracle } from "./support/oracle.js";
 
 const pad = fc.constantFrom("", " ", "\t", "\n  ", "\u00a0");
 // Inner gaps may not hold control characters (a tab inside a Handle is rejected), only space-like characters.
@@ -291,4 +295,76 @@ test("Property 14: a claim is accepted iff its target is an open Task; the first
     }),
     { numRuns: 150 },
   );
+});
+
+// Feature: ghost-line, Property 14: Claim Decision Correctness and Single Ownership
+// **Validates: Requirements 13.2, 25.1, 25.2, 28.1, 28.2, 28.4**
+test("Property 14: with assigns, every claimed or resolved Task has one Owner, at most one claim and none after an assign, and the Owner is the latest accepted claim or assign", async () => {
+  const seen = { claim: 0, assign: 0, claimAfterAssign: 0, reassigned: 0 };
+  await fc.assert(
+    fc.asyncProperty(
+      managerArb,
+      assignScriptArb(8),
+      mixedSubmittersArb(4, 10),
+      scheduleArb,
+      scheduleArb,
+      async (manager, setup, submitters, schedule, writerSchedule) => {
+        const target = memoryTarget(manager, writerSchedule);
+        const setupOutcomes = await runScript(target, setup, manager);
+        const submitted = await runSubmitters(target, submitters, schedule, manager);
+        const outcomes = [...setupOutcomes, ...submitted];
+
+        // The queue decided every claim, assign and resolve as the independent model does, in queue order.
+        const oracle = verifyAgainstOracle(manager, outcomes);
+        assertViewsMatch(oracle, target.store);
+
+        const timeline = target.store.current();
+        const taskIds = timeline.filter((update) => update.kind === "post" && update.task).map((update) => update.seq);
+
+        // At every prefix of the Timeline.
+        for (let k = 1; k <= timeline.length; k += 1) {
+          const prefix = timeline.slice(0, k);
+          for (const id of taskIds) {
+            if (id > k) continue;
+            const view = deriveTaskView(prefix, id);
+            assert.ok(view !== undefined);
+            const latest = [...prefix].reverse().find((u) => (u.kind === "claim" || u.kind === "assign") && u.target === id);
+            if (latest === undefined) {
+              assert.equal(view.state, "open", `Task ${id} at prefix ${k}`);
+              assert.equal(view.owner, undefined);
+              continue;
+            }
+            const expected = latest.kind === "assign" ? latest.assignee : latest.author;
+            assert.notEqual(view.state, "open", `Task ${id} at prefix ${k}`);
+            assert.equal(typeof view.owner, "string", `Task ${id} at prefix ${k} has one Owner`);
+            assert.equal(view.owner, expected, `Task ${id} at prefix ${k}`);
+            assert.equal(view.ownerKey, handleKey(expected));
+            assert.equal(view.ownerSeq, latest.seq);
+          }
+        }
+
+        // At most one accepted claim per Task, and none after the first assign for that Task.
+        for (const id of taskIds) {
+          const claims = timeline.filter((update) => update.kind === "claim" && update.target === id);
+          assert.ok(claims.length <= 1, `Task ${id} has ${claims.length} claims`);
+          const assigns = timeline.filter((update) => update.kind === "assign" && update.target === id);
+          const firstAssign = assigns[0];
+          const claim = claims[0];
+          if (claim !== undefined && firstAssign !== undefined) {
+            assert.ok(claim.seq < firstAssign.seq, `Task ${id} was claimed after an assign`);
+          }
+          seen.claim += claims.length;
+          seen.assign += assigns.length;
+          if (assigns.length > 1) seen.reassigned += 1;
+        }
+        for (const { action, result } of outcomes) {
+          if (action.kind === "claim" && !result.ok && result.error.startsWith(ALREADY_CLAIMED_PREFIX)) {
+            seen.claimAfterAssign += 1;
+          }
+        }
+      },
+    ),
+    { numRuns: 150 },
+  );
+  assert.ok(seen.claim > 0 && seen.assign > 0 && seen.claimAfterAssign > 0, `the generator must cover claims and assigns: ${JSON.stringify(seen)}`);
 });

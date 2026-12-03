@@ -1,12 +1,22 @@
 import fc from "fast-check";
-import type { ClaimAction, PendingAction, PostAction, ResolveAction } from "../../server/append-queue.js";
+import type {
+  AssignAction,
+  ClaimAction,
+  PendingAction,
+  PostAction,
+  ResolveAction,
+} from "../../server/append-queue.js";
+import type { ManagerConfig } from "../../server/manager.js";
 import type { TimelineStore } from "../../server/timeline-store.js";
 import type { ActionResult, Update } from "../../shared/types.js";
+import { handleKey } from "../../shared/validation.js";
 
 /**
- * Shared generators for tests that mix posts, claims and resolves. A script is a list of
- * steps. Targets and Owners are resolved against the live Timeline when a step runs, so the
- * same script gives valid and invalid claims and resolves, in whatever mix fast-check picks.
+ * Shared generators for tests that mix posts, claims, resolves and assigns. A script is a list
+ * of steps. Targets and Owners are resolved against the live Timeline when a step runs, so the
+ * same script gives valid and invalid claims, resolves and assigns, in whatever mix fast-check
+ * picks. `scriptArb` never produces an assign, so tests written before Milestone 3 keep their
+ * meaning; `assignScriptArb` mixes assigns in.
  */
 
 const PEOPLE: readonly string[] = ["Ana", "Ben Lee", "Cy", "Zoë"];
@@ -65,6 +75,21 @@ export type Step =
       /** `undefined` makes the Closing_Note invalid in the way picked by `badNote`. */
       note: string | undefined;
       badNote: unknown;
+    }
+  | {
+      type: "assign";
+      /**
+       * `manager`: the Manager_Handle with another letter case and padding (the generated
+       * person when no Manager is configured). `other`: the generated person, who may still be
+       * the Manager under another spelling. `bad`: an invalid submitting Handle.
+       */
+      as: "manager" | "other" | "bad";
+      person: PersonSpec;
+      badAuthor: unknown;
+      target: TargetPick;
+      /** `undefined` makes the Assignee invalid in the way picked by `badAssignee`. */
+      assignee: PersonSpec | undefined;
+      badAssignee: unknown;
     };
 
 const textArb = fc.constantFrom("disk full", "server down 😀", "needs ñ review", "日本語", 'say "hi"\\ now', "  padded  ");
@@ -107,6 +132,64 @@ export const scriptArb = (maxSteps = 24): fc.Arbitrary<Step[]> =>
     )
     .map(([first, rest]) => [first, ...rest]);
 
+const badAuthorArb = fc.constantFrom<unknown>("", "   ", "\t\n", "x".repeat(33), "a\u0007b", 5, null, undefined, {});
+const badAssigneeArb = fc.constantFrom<unknown>("", "   ", "\n", "x".repeat(33), "a\tb", "a\u0007b", 5, null, undefined, {});
+
+const assignStepArb: fc.Arbitrary<Step> = fc.record({
+  type: fc.constant("assign" as const),
+  as: fc.constantFrom<"manager" | "other" | "bad">("manager", "manager", "manager", "other", "bad"),
+  person: personArb,
+  badAuthor: badAuthorArb,
+  target: targetArb,
+  assignee: fc.option(personArb, { nil: undefined, freq: 8 }),
+  badAssignee: badAssigneeArb,
+});
+
+/** Like `scriptArb`, with assigns mixed in. The first step is still a Task post. */
+export const assignScriptArb = (maxSteps = 30): fc.Arbitrary<Step[]> =>
+  fc
+    .tuple(
+      fc.record({ type: fc.constant("post" as const), person: personArb, text: textArb, task: fc.constant<boolean>(true) }),
+      fc.array(
+        fc.oneof({ weight: 5, arbitrary: stepArb }, { weight: 4, arbitrary: assignStepArb }),
+        { maxLength: maxSteps },
+      ),
+    )
+    .map(([first, rest]) => [first, ...rest]);
+
+/** Several scripts for concurrent submitters. Each submitter sends its steps in order. */
+export const submittersArb = (maxSubmitters = 4, maxSteps = 12): fc.Arbitrary<Step[][]> =>
+  fc.array(fc.array(fc.oneof({ weight: 5, arbitrary: stepArb }, { weight: 4, arbitrary: assignStepArb }), { maxLength: maxSteps }), {
+    minLength: 1,
+    maxLength: maxSubmitters,
+  });
+
+/** The Task posts that open a scenario, so the submitters have Tasks to act on. */
+export const taskPostsArb = (maxPosts = 6): fc.Arbitrary<Step[]> =>
+  fc.array(
+    fc.record({ type: fc.constant("post" as const), person: personArb, text: textArb, task: fc.constantFrom<boolean | undefined>(true, true, false, undefined) }),
+    { minLength: 1, maxLength: maxPosts },
+  );
+
+/** A Manager configuration built the way `loadManagerConfig` builds it, from one of the generated people. */
+function managerFor(index: number, mode: CaseMode): ManagerConfig {
+  const handle = applyCase(PEOPLE[index]!, mode);
+  return { handle, key: handleKey(handle) };
+}
+
+/** `ManagerConfig | null`: about one case in five has no Manager. */
+export const managerArb: fc.Arbitrary<ManagerConfig | null> = fc.option(
+  fc
+    .tuple(fc.integer({ min: 0, max: PEOPLE.length - 1 }), fc.constantFrom<CaseMode>("as-is", "upper", "lower"))
+    .map(([index, mode]) => managerFor(index, mode)),
+  { nil: null, freq: 5 },
+);
+
+/** A configured Manager (never null). */
+export const someManagerArb: fc.Arbitrary<ManagerConfig> = fc
+  .tuple(fc.integer({ min: 0, max: PEOPLE.length - 1 }), fc.constantFrom<CaseMode>("as-is", "upper", "lower"))
+  .map(([index, mode]) => managerFor(index, mode));
+
 /** What the queue and store must offer for a script to run. */
 export interface ActionTarget {
   queue: { enqueue(action: PendingAction): Promise<ActionResult<Update>> };
@@ -129,7 +212,7 @@ function resolveTarget(pick: TargetPick, store: TimelineStore): unknown {
 }
 
 /** Builds the action for one step against the current Timeline. */
-export function actionFor(step: Step, store: TimelineStore): PendingAction {
+export function actionFor(step: Step, store: TimelineStore, manager: ManagerConfig | null = null): PendingAction {
   switch (step.type) {
     case "post": {
       const action: PostAction = { kind: "post", author: typed(step.person), text: step.text };
@@ -160,17 +243,77 @@ export function actionFor(step: Step, store: TimelineStore): PendingAction {
       };
       return action;
     }
+    case "assign": {
+      const author =
+        step.as === "bad"
+          ? step.badAuthor
+          : step.as === "manager" && manager !== null
+            ? `${step.person.left}${applyCase(manager.handle, step.person.mode)}${step.person.right}`
+            : typed(step.person);
+      const action: AssignAction = {
+        kind: "assign",
+        author,
+        target: resolveTarget(step.target, store),
+        assignee: step.assignee === undefined ? step.badAssignee : typed(step.assignee),
+      };
+      return action;
+    }
   }
 }
 
 /** Runs the steps one after another and returns what the queue answered for each. */
-export async function runScript(target: ActionTarget, steps: readonly Step[]): Promise<StepOutcome[]> {
+export async function runScript(
+  target: ActionTarget,
+  steps: readonly Step[],
+  manager: ManagerConfig | null = null,
+): Promise<StepOutcome[]> {
   const outcomes: StepOutcome[] = [];
   for (const step of steps) {
-    const action = actionFor(step, target.store);
+    const action = actionFor(step, target.store, manager);
     outcomes.push({ action, result: await target.queue.enqueue(action) });
   }
   return outcomes;
+}
+
+/** Yields to the event loop `turns` times, alternating microtask and macrotask turns. */
+export async function yieldTurns(turns: number): Promise<void> {
+  for (let i = 0; i < turns; i += 1) {
+    if (i % 2 === 0) {
+      await Promise.resolve();
+    } else {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  }
+}
+
+/**
+ * Runs several submitters at once. Each submitter sends its steps in order and waits for each
+ * answer, after a pause taken from `schedule`. The outcomes come back in the order the queue
+ * received the actions, which is the order that decides every outcome.
+ */
+export async function runSubmitters(
+  target: ActionTarget,
+  submitters: readonly (readonly Step[])[],
+  schedule: readonly number[],
+  manager: ManagerConfig | null = null,
+): Promise<StepOutcome[]> {
+  let cursor = 0;
+  const nextDelay = (): number => schedule[cursor++ % Math.max(1, schedule.length)] ?? 0;
+  let order = 0;
+  const all: { order: number; outcome: StepOutcome }[] = [];
+  await Promise.all(
+    submitters.map(async (steps) => {
+      for (const step of steps) {
+        await yieldTurns(nextDelay());
+        const action = actionFor(step, target.store, manager);
+        // enqueue is called synchronously after this counter is read, so the counter is the queue order.
+        const mine = order++;
+        const result = await target.queue.enqueue(action);
+        all.push({ order: mine, outcome: { action, result } });
+      }
+    }),
+  );
+  return all.sort((a, b) => a.order - b.order).map((entry) => entry.outcome);
 }
 
 /** Every Task as `TaskView` fields, in Task_Id order, for before/after comparisons. */

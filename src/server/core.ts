@@ -3,6 +3,7 @@ import { AppendQueue } from './append-queue.js';
 import type { AcceptedListener } from './append-queue.js';
 import { DataFileWriter, loadDataFile } from './data-file-io.js';
 import type { WarnLogger } from './data-file-io.js';
+import type { ManagerConfig } from './manager.js';
 import { SseHub } from './sse-hub.js';
 import { TimelineStore } from './timeline-store.js';
 
@@ -13,6 +14,12 @@ export interface CoreOptions {
   warn?: WarnLogger;
   /** Time source for the `at` field of new Updates. Defaults to the system clock. */
   now?: () => Date;
+  /**
+   * The Manager from `GHOST_LINE_MANAGER`, or null for none. Absent means null.
+   * It goes to the queue and to `Core.manager` only; loading the Data_File never
+   * receives it (Requirement 24.4).
+   */
+  manager?: ManagerConfig | null;
 }
 
 /** The server's state and write path, built from the Data_File. */
@@ -23,6 +30,8 @@ export interface Core {
   readonly queue: AppendQueue;
   /** Fans accepted Updates out to open SSE streams. Call `hub.close()` on shutdown. */
   readonly hub: SseHub;
+  /** The configured Manager, or null when ASSIGN is disabled. Immutable after startup. */
+  readonly manager: ManagerConfig | null;
   /**
    * Sets the listener called once for each accepted Update, after the Entry is
    * flushed and the Update is in the Timeline. Replaces any earlier listener.
@@ -53,10 +62,12 @@ export async function createCore(options: CoreOptions): Promise<Core> {
     listener?.(update);
   };
 
+  const manager = options.manager ?? null;
   const queue = new AppendQueue({
     writer,
     store,
     onAccepted: forward,
+    manager,
     ...(options.now !== undefined ? { now: options.now } : {}),
   });
 
@@ -66,6 +77,7 @@ export async function createCore(options: CoreOptions): Promise<Core> {
     store,
     queue,
     hub,
+    manager,
     setOnAccepted(next: AcceptedListener | undefined): void {
       listener = next;
     },

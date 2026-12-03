@@ -4,7 +4,7 @@ import type { Update } from '../shared/types.js';
 import { controlsFor } from './controls.js';
 import { bindHandleField, createHandleStore } from './handle.js';
 import type { StorageResolver } from './handle.js';
-import { renderClaimLine, renderPostLine, renderResolveLine, renderTaskRow } from './render.js';
+import { renderAssignLine, renderClaimLine, renderPostLine, renderResolveLine, renderTaskRow } from './render.js';
 import { SseClient } from './sse-client.js';
 import { mergeUpdate } from './timeline.js';
 
@@ -136,6 +136,8 @@ export function startApp(
       timeline.appendChild(renderPostLine(doc, update, state));
     } else if (update.kind === 'claim') {
       timeline.appendChild(renderClaimLine(doc, update));
+    } else if (update.kind === 'assign') {
+      timeline.appendChild(renderAssignLine(doc, update));
     } else {
       timeline.appendChild(renderResolveLine(doc, update));
     }

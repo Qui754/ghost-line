@@ -4,8 +4,8 @@ export const HANDLE_MAX_CODE_POINTS = 32;
 export const TEXT_MAX_CODE_POINTS = 500;
 export const CLOSING_NOTE_MAX_CODE_POINTS = 280;
 
-const HANDLE_RULES =
-  `Handle must be 1 to ${HANDLE_MAX_CODE_POINTS} characters after trimming and must not contain control characters`;
+const HANDLE_RULES_TEXT =
+  `must be 1 to ${HANDLE_MAX_CODE_POINTS} characters after trimming and must not contain control characters`;
 const TEXT_RULES = `Update text must be 1 to ${TEXT_MAX_CODE_POINTS} characters after trimming`;
 const CLOSING_NOTE_RULES = `Closing_Note must be 1 to ${CLOSING_NOTE_MAX_CODE_POINTS} characters after trimming`;
 const TASK_FLAG_RULES = 'Task flag must be true or false';
@@ -31,22 +31,26 @@ function codePointLength(value: string): number {
  * collapsed to one space, and keeps the typed letter case. Control characters
  * are rejected before collapsing so that a tab or newline inside the Handle is
  * not silently turned into a space.
+ *
+ * `field` names the validated value in error messages ('Handle', 'Assignee' or
+ * 'GHOST_LINE_MANAGER'); the Handle rules are stated either way.
  */
-export function validateHandle(raw: unknown): ValidationResult<string> {
+export function validateHandle(raw: unknown, field = 'Handle'): ValidationResult<string> {
+  const rules = `${field} ${HANDLE_RULES_TEXT}`;
   if (typeof raw !== 'string') {
-    return { ok: false, error: `${HANDLE_RULES} (Handle must be a string)` };
+    return { ok: false, error: `${rules} (${field} must be a string)` };
   }
   const trimmed = raw.trim();
   if (CONTROL_CHARACTER.test(trimmed)) {
-    return { ok: false, error: `${HANDLE_RULES} (contains a control character)` };
+    return { ok: false, error: `${rules} (contains a control character)` };
   }
   const collapsed = collapseWhitespace(trimmed);
   const length = codePointLength(collapsed);
   if (length === 0) {
-    return { ok: false, error: `${HANDLE_RULES} (Handle is empty)` };
+    return { ok: false, error: `${rules} (${field} is empty)` };
   }
   if (length > HANDLE_MAX_CODE_POINTS) {
-    return { ok: false, error: `${HANDLE_RULES} (Handle is ${length} characters)` };
+    return { ok: false, error: `${rules} (${field} is ${length} characters)` };
   }
   return { ok: true, value: collapsed };
 }

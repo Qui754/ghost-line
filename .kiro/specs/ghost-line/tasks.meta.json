@@ -661,6 +661,73 @@
         "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
         "timestamp": 1796280361034
       }
+    ],
+    "21. Checkpoint - Server side of Milestone 2 complete": [
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796295694959
+      },
+      {
+        "executionId": "ae30ca7c-8e96-49e1-aae2-1325c0ec69ad",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796295847661
+      }
+    ],
+    "25.1 Add a field label to `validateHandle`": [
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796298787097
+      },
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796298905156
+      }
+    ],
+    "25.2 Add `AssignUpdate` to the shared types": [
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796298905449
+      },
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796299069072
+      }
+    ],
+    "25.3 Serialize `assign` Entries": [
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796299074305
+      },
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796299156684
+      }
+    ],
+    "25.4 Parse and schema-validate `assign` Entries": [
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796299163402
+      },
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796299290908
+      }
+    ],
+    "25.5 Extend the Serialization Round Trip property test to `assign`": [
+      {
+        "executionId": "26bab37b-0f3b-49bc-ab27-5f1b6fc42a16",
+        "chatSessionId": "sess_91f456e9-927e-4626-b1a5-83840643fa6e",
+        "timestamp": 1796299291092
+      }
     ]
   }
 }

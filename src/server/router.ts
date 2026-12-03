@@ -152,6 +152,24 @@ function buildRoutes(core: Core): ReadonlyMap<string, MethodTable> {
     sendActionResult(res, result);
   };
 
+  const postAssign: RouteHandler = async (req, res) => {
+    const body = await readActionBody(req, res);
+    if (body === undefined) return;
+    // The queue checks the Manager, author, target and assignee; other fields, including seq, are ignored.
+    const result = await core.queue.enqueue({
+      kind: 'assign',
+      author: body['author'],
+      target: body['target'],
+      assignee: body['assignee'],
+    });
+    sendActionResult(res, result);
+  };
+
+  const getManager: RouteHandler = (_req, res) => {
+    // Reads only the immutable Manager configuration, never the Timeline or the Data_File.
+    sendJson(res, 200, { manager: core.manager === null ? null : core.manager.handle });
+  };
+
   const getEvents: RouteHandler = (req, res, url) => {
     // The stream is long-lived: switch off any idle socket timeout so it is not killed.
     req.socket.setTimeout(0);
@@ -162,6 +180,8 @@ function buildRoutes(core: Core): ReadonlyMap<string, MethodTable> {
     ['/api/posts', { POST: postPost }],
     ['/api/claims', { POST: postClaim }],
     ['/api/resolves', { POST: postResolve }],
+    ['/api/assigns', { POST: postAssign }],
+    ['/api/manager', { GET: getManager }],
     ['/api/events', { GET: getEvents }],
   ]);
 }

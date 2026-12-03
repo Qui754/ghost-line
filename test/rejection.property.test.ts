@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
 import { AppendQueue } from "../server/append-queue.js";
-import { ALREADY_CLAIMED_PREFIX } from "../server/append-queue.js";
+import { ALREADY_CLAIMED_PREFIX, ASSIGN_DISABLED_MESSAGE } from "../server/append-queue.js";
 import type { PendingAction, PostAction } from "../server/append-queue.js";
 import { serializeEntry } from "../server/data-file.js";
 import { DataFileWriter, loadDataFile } from "../server/data-file-io.js";
 import type { EntryWriter } from "../server/data-file-io.js";
+import type { ManagerConfig } from "../server/manager.js";
 import { TimelineStore } from "../server/timeline-store.js";
 import type { Update } from "../shared/types.js";
 
@@ -96,12 +97,17 @@ class Harness {
   readonly writer = new RecordingWriter();
   readonly store = new TimelineStore();
   readonly notified: Update[] = [];
-  readonly queue = new AppendQueue({
-    writer: this.writer,
-    store: this.store,
-    now: () => new Date("2025-01-31T12:00:00.000Z"),
-    onAccepted: (update) => void this.notified.push(update),
-  });
+  readonly queue: AppendQueue;
+
+  constructor(manager: ManagerConfig | null = null) {
+    this.queue = new AppendQueue({
+      writer: this.writer,
+      store: this.store,
+      manager,
+      now: () => new Date("2025-01-31T12:00:00.000Z"),
+      onAccepted: (update) => void this.notified.push(update),
+    });
+  }
 
   snapshot(): Snapshot {
     return {
@@ -338,8 +344,8 @@ const TASK_STATE_SETUP: readonly PendingAction[] = [
   { kind: "resolve", author: "Ben", target: 4, note: "done" },
 ];
 
-async function taskStateHarness(): Promise<Harness> {
-  const harness = new Harness();
+async function taskStateHarness(manager: ManagerConfig | null = null): Promise<Harness> {
+  const harness = new Harness(manager);
   for (const action of TASK_STATE_SETUP) {
     const result = await harness.queue.enqueue(action);
     assert.ok(result.ok, `setup action ${JSON.stringify(action)} must be accepted`);
@@ -486,6 +492,173 @@ test("Property 3: Data_File bytes on disk are identical before and after a rejec
         const queue = new AppendQueue({
           writer: { append: (update) => (failing ? failingWriter : real).append(update) },
           store,
+          onAccepted: () => void (accepted += 1),
+        });
+        for (const action of TASK_STATE_SETUP) {
+          assert.ok((await queue.enqueue(action)).ok);
+        }
+        const bytesBefore = await readFile(path);
+        const timelineBefore = store.current();
+
+        assert.equal((await queue.enqueue(rejection.action)).ok, false);
+        failing = true;
+        assert.equal((await queue.enqueue(failed)).ok, false);
+        failing = false;
+
+        assert.ok((await readFile(path)).equals(bytesBefore), "Data_File bytes changed");
+        assert.deepStrictEqual(store.current(), timelineBefore);
+        assert.equal(store.nextSeq, TASK_STATE_SETUP.length + 1);
+        assert.equal(accepted, TASK_STATE_SETUP.length);
+
+        const loaded = await loadDataFile(path);
+        assert.deepStrictEqual(loaded.entries, store.current());
+      }),
+      { numRuns: 60 },
+    );
+  } finally {
+    quiet.mock.restore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** The Manager of the assign tests. It takes part in none of the setup Tasks. */
+const MANAGER: ManagerConfig = { handle: "Max Ng", key: "max ng" };
+const managerAuthor = fc.constantFrom("Max Ng", "max ng", "MAX NG", "  Max   Ng ", "\u00a0max Ng");
+const notManager = fc.constantFrom("Ana", "Ben", "Cy", "Zoë", "Max", "Max Ngo", "Maxng");
+const goodAssignee = fc.constantFrom("Ana", "ben", "  Zoë ", "Max Ng", "Q  R", "日本 😀");
+const badAssignee = fc.constantFrom<unknown>("", "   ", "\n", "a".repeat(33), "a\tb", "a\u0007b", undefined, null, 5, {});
+const openOrClaimedTask = fc.constantFrom(2, 3, 5);
+
+/** One rejected assign for a Manager of "Max Ng", with the reason it must state. */
+const rejectedAssignArb: fc.Arbitrary<Rejected> = fc.oneof(
+  fc.tuple(badHandle, openOrClaimedTask, goodAssignee).map(([author, target, assignee]): Rejected => ({ action: { kind: "assign", author, target, assignee }, reason: /^Handle must be/ })),
+  fc.tuple(notManager, openOrClaimedTask, goodAssignee).map(([author, target, assignee]): Rejected => ({ action: { kind: "assign", author, target, assignee }, reason: /^only the Manager can assign; the Manager is Max Ng$/ })),
+  fc.tuple(managerAuthor, unknownTarget, goodAssignee).map(([author, target, assignee]): Rejected => ({ action: { kind: "assign", author, target, assignee }, reason: /Task_Id.*unknown/ })),
+  fc.tuple(managerAuthor, fc.constantFrom(1, 6), goodAssignee).map(([author, target, assignee]): Rejected => ({ action: { kind: "assign", author, target, assignee }, reason: /not a Task/ })),
+  fc.tuple(managerAuthor, goodAssignee).map(([author, assignee]): Rejected => ({ action: { kind: "assign", author, target: 4, assignee }, reason: /already resolved/ })),
+  fc.tuple(managerAuthor, openOrClaimedTask, badAssignee).map(([author, target, assignee]): Rejected => ({ action: { kind: "assign", author, target, assignee }, reason: /^Assignee must be/ })),
+);
+
+/** An assign that is valid for a Manager of "Max Ng", so only a failing write can stop it. */
+const failingAssign: fc.Arbitrary<PendingAction> = fc
+  .tuple(managerAuthor, openOrClaimedTask, goodAssignee)
+  .map(([author, target, assignee]): PendingAction => ({ kind: "assign", author, target, assignee }));
+
+// Feature: ghost-line, Property 3: Rejection Leaves State Unchanged
+// **Validates: Requirements 23.10, 27.5, 27.6**
+test("Property 3: rejected assigns of every reason, and every assign with no Manager configured, leave the Timeline, written bytes, next seq, Task views and onAccepted count unchanged", async () => {
+  const reasons = new Set<string>();
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(rejectedAssignArb, { minLength: 1, maxLength: 8 }),
+      fc.array(fc.tuple(fc.oneof(managerAuthor, notManager), fc.constantFrom<unknown>(2, 3, 4, 1, 99), fc.oneof(goodAssignee, badAssignee)), { minLength: 1, maxLength: 4 }),
+      async (rejections, unconfigured) => {
+        const harness = await taskStateHarness(MANAGER);
+        const before = harness.snapshot();
+        const viewsBefore = [2, 3, 4, 5].map((id) => harness.store.taskView(id));
+        const attemptsBefore = harness.writer.attempts.length;
+
+        for (const { action, reason } of rejections) {
+          const result = await harness.queue.enqueue(action);
+          assert.equal(result.ok, false, JSON.stringify(action));
+          if (!result.ok) {
+            assert.match(result.error, reason, JSON.stringify(action));
+            reasons.add(reason.source);
+          }
+          assertUnchanged(harness, before, JSON.stringify(action));
+          assert.deepStrictEqual([2, 3, 4, 5].map((id) => harness.store.taskView(id)), viewsBefore);
+        }
+        // Every rule is checked before any write is attempted.
+        assert.equal(harness.writer.attempts.length, attemptsBefore);
+
+        // With no Manager configured every assign is rejected, whatever it says, and nothing changes.
+        const disabled = await taskStateHarness(null);
+        const disabledBefore = disabled.snapshot();
+        for (const [author, target, assignee] of unconfigured) {
+          const result = await disabled.queue.enqueue({ kind: "assign", author, target, assignee });
+          assert.equal(result.ok, false);
+          if (!result.ok) {
+            assert.equal(result.error, ASSIGN_DISABLED_MESSAGE);
+            reasons.add("disabled");
+          }
+          assertUnchanged(disabled, disabledBefore, `no Manager: ${JSON.stringify([author, target, assignee])}`);
+        }
+
+        // The next valid assign takes the seq the rejections did not use, and a resolve then needs the Assignee.
+        await harness.assertNextPostAccepted(before, { kind: "assign", author: " max NG ", target: 2, assignee: "Zoë" });
+        const middle = harness.snapshot();
+        await harness.assertNextPostAccepted(middle, { kind: "resolve", author: "zoë", target: 2, note: "done" });
+      },
+    ),
+    { numRuns: 120 },
+  );
+  assert.equal(reasons.size, 7, `the generator must cover every rejection reason, saw ${reasons.size}`);
+});
+
+// Feature: ghost-line, Property 3: Rejection Leaves State Unchanged
+// **Validates: Requirements 23.10, 27.5, 27.6**
+test("Property 3: a simulated write failure on a valid assign leaves the state unchanged and consumes no seq", async () => {
+  const quiet = mock.method(console, "error", () => {});
+  try {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.tuple(failingAssign, failureModeArb), { minLength: 1, maxLength: 4 }),
+        async (failures) => {
+          const harness = await taskStateHarness(MANAGER);
+          const before = harness.snapshot();
+          const viewsBefore = [2, 3, 4, 5].map((id) => harness.store.taskView(id));
+
+          for (const [action, mode] of failures) {
+            harness.writer.failure = mode;
+            const attemptsBefore = harness.writer.attempts.length;
+            const result = await harness.queue.enqueue(action);
+            assert.equal(result.ok, false, `write failure (${mode}) must reject ${JSON.stringify(action)}`);
+            assert.equal(harness.writer.attempts.length, attemptsBefore + 1);
+            assert.equal(harness.writer.attempts[attemptsBefore]?.seq, before.nextSeq);
+            assert.equal(harness.writer.attempts[attemptsBefore]?.kind, "assign");
+            assertUnchanged(harness, before, `write failure (${mode}) on ${JSON.stringify(action)}`);
+            assert.deepStrictEqual([2, 3, 4, 5].map((id) => harness.store.taskView(id)), viewsBefore);
+          }
+
+          // After recovery the same assigns succeed: the failure left Task 2 open and Task 3 owned by Ana.
+          harness.writer.failure = undefined;
+          await harness.assertNextPostAccepted(before, { kind: "assign", author: "MAX NG", target: 2, assignee: "Zoë" });
+          const middle = harness.snapshot();
+          await harness.assertNextPostAccepted(middle, { kind: "assign", author: "Max Ng", target: 3, assignee: "Cy" });
+          assert.equal(harness.store.taskView(2)?.owner, "Zoë");
+          assert.equal(harness.store.taskView(3)?.owner, "Cy");
+        },
+      ),
+      { numRuns: 100 },
+    );
+  } finally {
+    quiet.mock.restore();
+  }
+});
+
+// Feature: ghost-line, Property 3: Rejection Leaves State Unchanged
+// **Validates: Requirements 23.10, 27.5, 27.6**
+test("Property 3: Data_File bytes on disk are identical before and after a rejected or failed assign", async () => {
+  const quiet = mock.method(console, "error", () => {});
+  const dir = await mkdtemp(join(tmpdir(), "ghost-line-rejection-"));
+  let runIndex = 0;
+  try {
+    const directoryPath = join(dir, "a-directory");
+    await mkdir(directoryPath);
+    const failingWriter = new DataFileWriter(directoryPath);
+
+    await fc.assert(
+      fc.asyncProperty(rejectedAssignArb, failingAssign, async (rejection, failed) => {
+        runIndex += 1;
+        const path = join(dir, `run-${runIndex}.jsonl`);
+        const real = new DataFileWriter(path);
+        let failing = false;
+        const store = new TimelineStore();
+        let accepted = 0;
+        const queue = new AppendQueue({
+          writer: { append: (update) => (failing ? failingWriter : real).append(update) },
+          store,
+          manager: MANAGER,
           onAccepted: () => void (accepted += 1),
         });
         for (const action of TASK_STATE_SETUP) {

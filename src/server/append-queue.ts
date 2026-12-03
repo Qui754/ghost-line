@@ -1,4 +1,11 @@
-import type { ActionResult, ClaimUpdate, PostUpdate, ResolveUpdate, Update } from '../shared/types.js';
+import type {
+  ActionResult,
+  AssignUpdate,
+  ClaimUpdate,
+  PostUpdate,
+  ResolveUpdate,
+  Update,
+} from '../shared/types.js';
 import {
   handleKey,
   validateClosingNote,
@@ -7,6 +14,7 @@ import {
   validateText,
 } from '../shared/validation.js';
 import type { EntryWriter } from './data-file-io.js';
+import type { ManagerConfig } from './manager.js';
 import type { TimelineStore } from './timeline-store.js';
 
 /**
@@ -45,8 +53,19 @@ export interface ResolveAction {
   note: unknown;
 }
 
+/**
+ * An assign as received from a Browser_Client. Every field is untrusted. `author`
+ * is the submitting Handle, `target` is the Task_Id and `assignee` is the new Owner.
+ */
+export interface AssignAction {
+  kind: 'assign';
+  author: unknown;
+  target: unknown;
+  assignee: unknown;
+}
+
 /** Actions the queue accepts. */
-export type PendingAction = PostAction | ClaimAction | ResolveAction;
+export type PendingAction = PostAction | ClaimAction | ResolveAction | AssignAction;
 
 /** Called once for each accepted Update, after the Timeline holds it (the SSE broadcast hook). */
 export type AcceptedListener = (update: Update) => void;
@@ -60,6 +79,12 @@ export interface AppendQueueOptions {
   onAccepted?: AcceptedListener;
   /** Time source for the `at` field. Defaults to the system clock. */
   now?: () => Date;
+  /**
+   * The Manager from `GHOST_LINE_MANAGER`, or null when none is configured. It is
+   * used only to decide a new assign; the queue never reads it for any other action.
+   * Absent means null: no Manager, ASSIGN disabled.
+   */
+  manager?: ManagerConfig | null;
 }
 
 /** The `error` of a rejection caused by a failed Data_File write. The router maps it to a 5xx. */
@@ -67,6 +92,12 @@ export const WRITE_FAILURE_MESSAGE = 'The update could not be saved to the Data_
 
 /** Start of the rejection for a claim on a claimed Task; the Owner's Handle follows. */
 export const ALREADY_CLAIMED_PREFIX = 'already claimed by ';
+
+/** The rejection of an assign when no Manager is configured (Requirement 23.2). */
+export const ASSIGN_DISABLED_MESSAGE = 'ASSIGN is disabled because no Manager is configured';
+
+/** Start of the rejection of an assign by a Handle that is not the Manager; the Manager_Handle follows (Requirement 23.4). */
+export const NOT_MANAGER_PREFIX = 'only the Manager can assign; the Manager is ';
 
 /** Rejection text for a Task_Id that is not a Sequence_Number in the Timeline. */
 function unknownTaskMessage(target: unknown): string {
@@ -91,6 +122,7 @@ export class AppendQueue {
   private readonly store: TimelineStore;
   private readonly onAccepted: AcceptedListener | undefined;
   private readonly now: () => Date;
+  private readonly manager: ManagerConfig | null;
   /** Always resolves: `run` never rejects, so one failure cannot block later actions. */
   private tail: Promise<unknown> = Promise.resolve();
 
@@ -99,6 +131,7 @@ export class AppendQueue {
     this.store = options.store;
     this.onAccepted = options.onAccepted;
     this.now = options.now ?? (() => new Date());
+    this.manager = options.manager ?? null;
   }
 
   /** Queues the action and resolves with the accepted Update or the rejection reason. */
@@ -117,6 +150,8 @@ export class AppendQueue {
           return await this.runClaim(action);
         case 'resolve':
           return await this.runResolve(action);
+        case 'assign':
+          return await this.runAssign(action);
       }
     } catch (error) {
       // Unexpected failure before the store changed (for example a bad clock).
@@ -255,6 +290,72 @@ export class AppendQueue {
       author: author.value,
       target,
       note: note.value,
+      at: this.now().toISOString(),
+    };
+
+    try {
+      await this.writer.append(update);
+    } catch (error) {
+      console.error('AppendQueue: Data_File write failed', error);
+      return { ok: false, error: WRITE_FAILURE_MESSAGE };
+    }
+
+    return this.commit(update);
+  }
+
+  /**
+   * Decides an assign against the current Timeline, inside the critical section.
+   * This is the only place the Manager is consulted (Requirement 24.4). The checks
+   * run in the order of Requirement 23.9 and the first one that applies decides:
+   * no Manager (23.2), submitting Handle (23.3), Manager comparison by Handle_Key
+   * (23.4), unknown Task_Id (23.5), not a Task (23.6), already resolved (23.7),
+   * Assignee (23.8). The request body check (23.1) happens in the router.
+   *
+   * The Manager need not own the Task, and an assign to the current Owner is
+   * accepted (Requirement 22.4).
+   */
+  private async runAssign(action: AssignAction): Promise<ActionResult<Update>> {
+    const manager = this.manager;
+    if (manager === null) {
+      return { ok: false, error: ASSIGN_DISABLED_MESSAGE };
+    }
+    const author = validateHandle(action.author);
+    if (!author.ok) {
+      return { ok: false, error: author.error };
+    }
+    if (handleKey(author.value) !== manager.key) {
+      return { ok: false, error: `${NOT_MANAGER_PREFIX}${manager.handle}` };
+    }
+
+    const target = action.target;
+    // Seq 1..nextSeq-1 are all stored, so any other value names no Update.
+    if (
+      typeof target !== 'number' ||
+      !Number.isSafeInteger(target) ||
+      target < 1 ||
+      target >= this.store.nextSeq
+    ) {
+      return { ok: false, error: unknownTaskMessage(target) };
+    }
+    const view = this.store.taskView(target);
+    if (view === undefined) {
+      return { ok: false, error: `Update ${target} is not a Task` };
+    }
+    if (view.state === 'resolved') {
+      return { ok: false, error: `Task ${target} is already resolved` };
+    }
+    const assignee = validateHandle(action.assignee, 'Assignee');
+    if (!assignee.ok) {
+      return { ok: false, error: assignee.error };
+    }
+
+    // Built from validated fields only, so a client-supplied seq never reaches the Entry.
+    const update: AssignUpdate = {
+      seq: this.store.nextSeq,
+      kind: 'assign',
+      author: author.value,
+      target,
+      assignee: assignee.value,
       at: this.now().toISOString(),
     };
 

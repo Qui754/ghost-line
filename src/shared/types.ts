@@ -1,5 +1,5 @@
 ﻿/** The type of an Update. */
-export type Kind = 'post' | 'claim' | 'resolve';
+export type Kind = 'post' | 'claim' | 'resolve' | 'assign';
 
 /** Fields shared by every Update. */
 export interface BaseUpdate {
@@ -33,7 +33,15 @@ export interface ResolveUpdate extends BaseUpdate {
   note: string;
 }
 
-export type Update = PostUpdate | ClaimUpdate | ResolveUpdate;
+export interface AssignUpdate extends BaseUpdate {
+  kind: 'assign';
+  /** Task_Id: the seq of the Post_Update being assigned. */
+  target: number;
+  /** Assignee handle as stored (trimmed, whitespace-collapsed, original case). */
+  assignee: string;
+}
+
+export type Update = PostUpdate | ClaimUpdate | ResolveUpdate | AssignUpdate;
 
 /** Outcome of an accepted or rejected action (post, claim or resolve). */
 export type ActionResult<TUpdate extends Update = Update> =

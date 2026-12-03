@@ -18,7 +18,10 @@ export interface TaskView {
   ownerKey?: string;
   /** Closing_Note. Present when state is `resolved`. */
   note?: string;
+  /** seq of the accepted claim. Absent when the Task was assigned while open. */
   claimSeq?: number;
+  /** seq of the latest accepted claim or assign: the Entry that made the current Owner. */
+  ownerSeq?: number;
   resolveSeq?: number;
 }
 
@@ -31,8 +34,9 @@ export interface TaskView {
  * (a later Entry that targets the Task while it is open) moves it to `claimed`
  * and records the Owner. The first accepted resolve (a later Entry that targets
  * the Task while it is claimed, from a Handle with the Owner's Handle_Key)
- * moves it to `resolved` and records the Closing_Note. Every other claim or
- * resolve Entry is ignored.
+ * moves it to `resolved` and records the Closing_Note. An assign that targets the
+ * Task while it is open or claimed makes it `claimed` with the Assignee as
+ * Owner. Every other claim, resolve or assign Entry is ignored.
  */
 export function deriveTaskView(
   entries: readonly Update[],
@@ -60,6 +64,14 @@ export function deriveTaskView(
         view.owner = entry.author;
         view.ownerKey = handleKey(entry.author);
         view.claimSeq = entry.seq;
+        view.ownerSeq = entry.seq;
+      }
+    } else if (entry.kind === 'assign') {
+      if (entry.target === taskId && view.state !== 'resolved' && entry.seq > taskId) {
+        view.state = 'claimed';
+        view.owner = entry.assignee;
+        view.ownerKey = handleKey(entry.assignee);
+        view.ownerSeq = entry.seq;
       }
     } else if (entry.kind === 'resolve') {
       if (

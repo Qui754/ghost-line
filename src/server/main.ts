@@ -5,6 +5,7 @@ import { networkInterfaces } from 'node:os';
 import { createCore } from './core.js';
 import type { Core } from './core.js';
 import { StartupError, resolveDataFilePath } from './data-file-io.js';
+import { loadManagerConfig } from './manager.js';
 import { createRouter } from './router.js';
 
 /** Port used when `PORT` is not set (Requirement 9.2). */
@@ -62,11 +63,24 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  // The Manager is read and validated first, so an invalid value exits before the Data_File is opened.
+  const managerResult = loadManagerConfig(process.env);
+  if (!managerResult.ok) {
+    console.error(`Error: ${managerResult.error}`);
+    process.exit(1);
+  }
+  const manager = managerResult.manager;
+  console.log(
+    manager === null
+      ? 'No Manager configured, ASSIGN is disabled'
+      : `Manager: ${manager.handle}`,
+  );
+
   const dataFilePath = resolveDataFilePath(process.env);
 
   let core: Core;
   try {
-    core = await createCore({ dataFilePath });
+    core = await createCore({ dataFilePath, manager });
   } catch (error) {
     if (error instanceof StartupError) {
       console.error(

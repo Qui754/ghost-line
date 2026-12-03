@@ -7,7 +7,10 @@ import type { EntryWriter } from "../server/data-file-io.js";
 import { TimelineStore } from "../server/timeline-store.js";
 import { deriveTaskView } from "../shared/tasks.js";
 import type { ActionResult, Update } from "../shared/types.js";
-import { actionFor, scriptArb } from "./support/actions.js";
+import { actionFor, assignScriptArb, runScript, runSubmitters, scriptArb, someManagerArb, submittersArb as mixedSubmittersArb } from "./support/actions.js";
+import type { ActionTarget } from "./support/actions.js";
+import { handleKey } from "../shared/validation.js";
+import { memoryTarget } from "./support/memory.js";
 
 /** One generated submission plus what the queue is expected to do with it. */
 interface Submission {
@@ -363,4 +366,81 @@ test("Property 1: concurrent posts, claims and resolves, accepted and rejected, 
     { numRuns: 120 },
   );
   assert.ok(Object.values(seen).every((count) => count > 0), `the generator must cover every outcome: ${JSON.stringify(seen)}`);
+});
+
+// Feature: ghost-line, Property 1: Sequence Number Integrity
+// **Validates: Requirements 16.1, 20.6**
+test("Property 1: concurrent posts, claims, resolves and assigns, accepted and rejected, with a Manager configured, get exactly seq 1..N from one series", async () => {
+  const seen = { assign: 0, rejectedAssign: 0 };
+  await fc.assert(
+    fc.asyncProperty(
+      someManagerArb,
+      assignScriptArb(10),
+      mixedSubmittersArb(4, 10),
+      fc.array(suppliedSeqArb, { minLength: 1, maxLength: 6 }),
+      scheduleArb,
+      scheduleArb,
+      async (manager, setup, submitters, supplied, schedule, writerSchedule) => {
+        let suppliedCursor = 0;
+        /** A client-supplied seq must change nothing for assigns either. */
+        const withSeq = (action: PendingAction): PendingAction =>
+          ({ ...action, seq: supplied[suppliedCursor++ % supplied.length] }) as PendingAction;
+
+        const memory = memoryTarget(manager, writerSchedule);
+        const target: ActionTarget = {
+          store: memory.store,
+          queue: { enqueue: (action) => memory.queue.enqueue(withSeq(action)) },
+        };
+        const setupOutcomes = await runScript(target, setup, manager);
+        const submitted = await runSubmitters(target, submitters, schedule, manager);
+
+        const accepted: Update[] = [];
+        for (const { action, result } of [...setupOutcomes, ...submitted]) {
+          if (!result.ok) {
+            assert.ok(result.error.length > 0, "a rejection carries a reason");
+            if (action.kind === "assign") seen.rejectedAssign += 1;
+            continue;
+          }
+          assert.equal(result.update.kind, action.kind, "an accepted action keeps its kind");
+          if (result.update.kind === "assign") {
+            seen.assign += 1;
+            assert.equal(handleKey(result.update.author), manager.key);
+          }
+          accepted.push(result.update);
+        }
+
+        const total = accepted.length;
+        const expectedSeqs = Array.from({ length: total }, (_, index) => index + 1);
+        const seqsOf = (updates: readonly Update[]): number[] => updates.map((update) => update.seq);
+        assert.deepStrictEqual(seqsOf(accepted).sort((a, b) => a - b), expectedSeqs);
+
+        const timeline = memory.store.current();
+        assert.deepStrictEqual(seqsOf(timeline), expectedSeqs);
+        assert.deepStrictEqual(seqsOf(memory.written), expectedSeqs);
+        assert.deepStrictEqual(seqsOf(memory.notified), expectedSeqs);
+        assert.deepStrictEqual(memory.written, timeline);
+        assert.deepStrictEqual(memory.notified, timeline);
+        const bySeq = new Map(accepted.map((update) => [update.seq, update]));
+        for (const update of timeline) {
+          assert.deepStrictEqual(update, bySeq.get(update.seq));
+        }
+        // Rejected assigns consumed no seq, and every write was one accepted Update, one at a time.
+        assert.equal(memory.store.nextSeq, total + 1);
+        assert.equal(memory.written.length, total);
+        assert.equal(memory.maxInFlight(), total === 0 ? 0 : 1);
+
+        // A claim, resolve or assign always follows the Task it targets, and the derived views agree with the fold.
+        for (const update of timeline) {
+          if (update.kind !== "post") {
+            assert.ok(update.target < update.seq, `${update.kind} ${update.seq} targets ${update.target}`);
+          }
+          if (update.kind === "post" && update.task) {
+            assert.deepStrictEqual(memory.store.taskView(update.seq), deriveTaskView(timeline, update.seq));
+          }
+        }
+      },
+    ),
+    { numRuns: 120 },
+  );
+  assert.ok(seen.assign > 0 && seen.rejectedAssign > 0, `the generator must cover accepted and rejected assigns: ${JSON.stringify(seen)}`);
 });
