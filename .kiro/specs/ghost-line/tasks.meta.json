@@ -462,6 +462,87 @@
         "executionId": "b5a6e4bb-019a-4ee6-be18-39bba41ce382",
         "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
         "timestamp": 1796274231552
+      },
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278112439
+      }
+    ],
+    "11.1 Create the terminal stylesheet": [
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278134061
+      },
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278369913
+      }
+    ],
+    "11. [Milestone 1] Terminal look and phone usability": [
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278369970
+      }
+    ],
+    "12.1 Write the offline-asset scan test": [
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278376238
+      },
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278640445
+      }
+    ],
+    "12. [Milestone 1] Offline-only assets": [
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278640609
+      }
+    ],
+    "13.1 Make the start path host-friendly": [
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278647675
+      },
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278936708
+      }
+    ],
+    "13.2 Write the README for Milestone 1": [
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796278942642
+      },
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279031015
+      }
+    ],
+    "13. [Milestone 1] Deployment configuration and README": [
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279031064
+      }
+    ],
+    "14. Checkpoint - Milestone 1 complete": [
+      {
+        "executionId": "74793c17-418e-4113-8040-aa62c1f02892",
+        "chatSessionId": "sess_9d2cc08f-4aed-4c12-afc5-4a4747c89378",
+        "timestamp": 1796279038474
       }
     ]
   }

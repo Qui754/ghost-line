@@ -63,9 +63,16 @@ export function startApp(doc: Document, fetchFn: FetchLike, createSse = (opts: C
   const timeline = requireElement<HTMLElement>(doc, 'timeline');
   const connection = requireElement<HTMLElement>(doc, 'connection');
   const errorBox = requireElement<HTMLElement>(doc, 'error');
+  const emptyNote = requireElement<HTMLElement>(doc, 'timeline-empty');
 
   let display: Update[] = [];
   let inFlight = false;
+
+  /** The "Timeline empty" note is visible exactly while the displayed Timeline has no Update. */
+  const syncEmptyNote = (): void => {
+    emptyNote.hidden = display.length > 0;
+  };
+  syncEmptyNote();
 
   const showError = (message: string): void => {
     errorBox.textContent = message;
@@ -99,6 +106,7 @@ export function startApp(doc: Document, fetchFn: FetchLike, createSse = (opts: C
     const stickToBottom = isNearBottom();
     const appendedAtEnd = merged[merged.length - 1] === incoming;
     display = merged;
+    syncEmptyNote();
     if (appendedAtEnd) {
       appendLine(incoming);
     } else {
@@ -112,9 +120,11 @@ export function startApp(doc: Document, fetchFn: FetchLike, createSse = (opts: C
     onReset: () => {
       display = [];
       renderAll();
+      syncEmptyNote();
     },
     onStatus: (status) => {
       connection.textContent = status;
+      connection.setAttribute('data-state', status); // styling hook; the text carries the meaning
     },
   });
 
@@ -152,9 +162,10 @@ export function startApp(doc: Document, fetchFn: FetchLike, createSse = (opts: C
       showError(errorMessageFrom(response.status, bodyText));
       return;
     }
-    // Accepted: clear the text field, keep the Handle (Requirement 1.11).
+    // Accepted: clear the text field, keep the Handle (Requirement 1.11), untick Task.
     showError('');
     textInput.value = '';
+    taskInput.checked = false;
     const update = updateFrom(bodyText);
     if (update !== null) accept(update);
     textInput.focus();

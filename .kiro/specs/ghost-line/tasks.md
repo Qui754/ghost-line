@@ -258,7 +258,7 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Verify: `npm start` prints the LAN URLs and serves the page
     - _Requirements: 9.4_
 
-- [-] 10. Checkpoint - First runnable slice: live POST over SSE that survives a restart
+- [x] 10. Checkpoint - First runnable slice: live POST over SSE that survives a restart
   - Run `npm test` and ensure all tests pass, ask the user if questions arise.
   - Verify on the real network:
     - Run `npm start` on a laptop and note the printed `http://<ip>:3000` URL
@@ -268,8 +268,8 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Stop the server, run `npm start` again, and reload both browsers; the full history must be shown with the same Sequence_Numbers, and the next post must continue with the following number
   - _Requirements: 1.1, 3.2, 4.1, 5.3, 5.4, 9.1, 9.3_
 
-- [ ] 11. [Milestone 1] Terminal look and phone usability
-  - [ ] 11.1 Create the terminal stylesheet
+- [x] 11. [Milestone 1] Terminal look and phone usability
+  - [x] 11.1 Create the terminal stylesheet
     - In `public/style.css`, apply a black background, green monospace text using a device-installed font stack with no web fonts, a base font size of at least 16 px, color pairs with at least 7:1 contrast, controls of at least 44 px by 44 px, and a layout with no horizontal scroll at 320 px
     - Link it from `public/index.html`
     - Verify: `npm run build` copies it to `dist/public`
@@ -280,8 +280,8 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Check the contrast ratio of each declared color pair, the base font size, the minimum control size, and the monospace font stack
     - _Requirements: 10.1, 10.2, 10.3, 10.4_
 
-- [ ] 12. [Milestone 1] Offline-only assets
-  - [ ] 12.1 Write the offline-asset scan test
+- [x] 12. [Milestone 1] Offline-only assets
+  - [x] 12.1 Write the offline-asset scan test
     - File: `test/offline-assets.test.ts`
     - Enumerate every file under `dist/public`, request each from a running server, and check that no `src`, `href`, `action`, `@import`, `url()`, `fetch` or `EventSource` reference uses a scheme or a protocol-relative prefix that points off-origin
     - _Requirements: 8.1, 8.2, 8.4_
@@ -291,17 +291,17 @@ Property tests for Properties 1, 3, 7, 8, 10 and 14 are required. They are writt
     - Start the server bound to loopback only and request `/` and the client script
     - _Requirements: 8.5_
 
-- [ ] 13. [Milestone 1] Deployment configuration and README
-  - [ ] 13.1 Make the start path host-friendly
+- [x] 13. [Milestone 1] Deployment configuration and README
+  - [x] 13.1 Make the start path host-friendly
     - In `package.json`, add an `engines` field for Node LTS and make sure the build and start scripts use only the environment variables `PORT` and `GHOST_LINE_DATA_FILE` for host settings
     - Verify: `PORT=4000 npm start` listens on 4000
     - _Requirements: 9.2, 9.5, 5.6_
 
-  - [ ] 13.2 Write the README for Milestone 1
+  - [x] 13.2 Write the README for Milestone 1
     - In `README.md`, document the one-command start, the LAN URL, the environment variables, free-host deployment from the same code, and that persistence on a free web host may not survive a redeploy or restart with the staff laptop as the reference case
     - _Requirements: 9.4, 9.5, 9.6_
 
-- [ ] 14. Checkpoint - Milestone 1 complete
+- [-] 14. Checkpoint - Milestone 1 complete
   - Ensure all tests pass, ask the user if questions arise.
   - Confirm that Requirements 1 to 10 are covered before starting Milestone 2.
 
